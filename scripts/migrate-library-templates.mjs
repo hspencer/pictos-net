@@ -21,7 +21,8 @@ const dir = path.join(root, 'public/libraries');
 const write = process.argv.includes('--write');
 
 let touched = 0;
-for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'index.json').sort()) {
+const files = ['es', 'en'].flatMap(d => fs.readdirSync(path.join(dir, d)).filter(f => f.endsWith('.json')).map(f => `${d}/${f}`));
+for (const file of files.sort()) {
   const full = path.join(dir, file);
   const text = fs.readFileSync(full, 'utf8');
   const data = JSON.parse(text);

@@ -168,7 +168,7 @@ test('full pipeline preserves semantic artifacts and quality; stops on OpenAI qu
     }
     assert.equal(url, 'https://api.openai.com/v1/images/generations');
     const body = JSON.parse(options.body);
-    assert.match(body.prompt, /Semantic context: persona — beber — agua/);
+    assert.ok(body.prompt.includes(JSON.stringify(nlu)), 'image prompt retains the complete semantic analysis');
     // Quoted element ids reach image models as plain words (they were drawn as captions).
     assert.match(body.prompt, /persona bebe agua/);
     assert.doesNotMatch(body.prompt, /'persona'/);

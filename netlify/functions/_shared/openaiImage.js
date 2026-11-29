@@ -39,6 +39,8 @@ export async function generateOpenAIImage(params) {
       ? data.error.code : 'request_failed';
     throw Object.assign(new Error(`OpenAI ${response.status}: ${code}`), {
       status: response.status, code, type: data.error?.type, provider: 'openai', request_id: requestId, headers: response.headers,
+      // The safety filter refused the prompt: same cause as a Gemini SAFETY block.
+      ...(code === 'moderation_blocked' ? { failureSource: 'no_image' } : {}),
     });
   }
   const base64 = data.data?.[0]?.b64_json;

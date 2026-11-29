@@ -9,7 +9,7 @@ import {
   acceptNlu, acceptComposition, decodeNluMaps, buildNluRequest,
   buildCompositionRequest, projectProviderSchema, createPhaseExecution, canonicalJson,
   NLU_TOOL_SCHEMA, COMPOSE_TOOL_SCHEMA, PipelineContractError,
-  buildSpatialPromptRequest, requestSpatialPrompt, MAX_CONTRACT_REPAIRS,
+  buildSpatialPromptRequest, requestSpatialPrompt, MAX_CONTRACT_REPAIRS, runWithContractRepair,
 } from './pipelineContracts.js';
 import { runPhase1, runPhase2 } from './pipelineRunner.js';
 import { buildGeminiRequest } from './geminiTranslate.js';
@@ -216,4 +216,62 @@ test('spatial route rejects invalid output once and emits no accepted evidence o
   await assert.rejects(requestSpatialPrompt(fixture, [{ id: 'incomplete' }], {}, async () => { invalidInputCalls++; }), PipelineContractError);
   assert.equal(invalidInputCalls, 0);
   assert.throws(() => buildSpatialPromptRequest({ ...fixture, lang: null }, elements), PipelineContractError);
+});
+
+
+test('initial and regenerated spatial composition use the library domain context without changing the tree', () => {
+  const elements = [{ id: 'pictograma', concept: 'Root', children: [{ id: 'persona', concept: 'Agent' }] }];
+  const config = { domainContext: 'Señalética de estación para lectura a distancia' };
+  const initial = buildCompositionRequest(fixture, config);
+  const spatial = buildSpatialPromptRequest(fixture, elements, config);
+  for (const system of [initial.system[0].text, spatial.system]) {
+    assert.ok(system.includes(config.domainContext));
+    assert.match(system, /spatial articulation/);
+    assert.match(system, /do not invent them/);
+    assert.match(system, /return one composition/);
+  }
+  assert.deepEqual(JSON.parse(spatial.messages[0].content), { nlu: fixture, elements });
+  assert.notDeepEqual(spatial, buildSpatialPromptRequest(fixture, elements, { domainContext: 'Conversación en casa' }));
+  assert.doesNotMatch(buildSpatialPromptRequest(fixture, elements, {}).system, /Domain context:/);
+});
+
+test('repair loop returns the exact accepted request for browser evidence, including a second repair', async () => {
+  const request = buildNluRequest(fixture.utterance);
+  const original = structuredClone(request);
+  const sent = [];
+  const { result, response, acceptedRequest } = await runWithContractRepair({
+    request, toolName: 'analyze_utterance',
+    callModel: async (_model, req) => { sent.push(structuredClone(req)); return sent.length < 3 ? { ...fixture, frames: [] } : fixture; },
+    extractTool: value => value, accept: value => acceptNlu(value, fixture.utterance),
+  });
+  assert.equal(sent.length, 3);
+  const evidence = await createPhaseExecution(1, acceptedRequest, result, response);
+  assert.deepEqual(evidence.inputSnapshot, sent[2]);
+  assert.notDeepEqual(evidence.inputSnapshot, original);
+  assert.equal(evidence.inputHash, createHash('sha256').update(canonicalJson(sent[2])).digest('hex'));
+  assert.deepEqual(request, original);
+});
+
+test('server records the accepted repaired request for both semantic phases', async () => {
+  const oldKey = process.env.PICTOS_ANTHROPIC_KEY;
+  process.env.PICTOS_ANTHROPIC_KEY = 'synthetic-test-key';
+  const composition = { elements: [{ id: 'persona', concept: 'Agent' }], prompt: "'persona' bebe agua." };
+  const outputs = [{ ...fixture, frames: [] }, fixture, { ...composition, prompt: "'unknown'" }, composition];
+  const sent = [];
+  mock.method(globalThis, 'fetch', async (_url, options) => {
+    const request = JSON.parse(options.body);
+    sent.push(request);
+    return Response.json({ content: [{ type: 'tool_use', name: request.tool_choice.name, input: outputs.shift() }] });
+  });
+  try {
+    const evidence = [];
+    const config = { nluModel: 'claude-haiku-5-5' };
+    const nlu = await runPhase1(fixture.utterance, config, e => evidence.push(e));
+    await runPhase2(nlu, config, e => evidence.push(e));
+    assert.equal(sent.length, 4);
+    assert.deepEqual(evidence.map(e => e.inputSnapshot), [sent[1], sent[3]]);
+  } finally {
+    if (oldKey === undefined) delete process.env.PICTOS_ANTHROPIC_KEY;
+    else process.env.PICTOS_ANTHROPIC_KEY = oldKey;
+  }
 });

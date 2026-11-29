@@ -20,15 +20,19 @@ export function formatElements(els, depth = 0) {
 /** Composition prompt with every quoted id turned into plain words. */
 export const plainComposition = prompt => String(prompt ?? '').replace(/'([^'\n]+)'/g, (_, id) => words(id));
 
-function nluContext(nlu, label) {
-  const g = nlu && typeof nlu === 'object' ? nlu.visual_guidelines : null;
-  return g ? `\n${label}: ${g.focus_actor || ''} — ${g.action_core || ''} — ${g.object_core || ''}` : '';
+function semanticContext(nlu, config) {
+  return [
+    config?.domainContext?.trim() ? `Context of use: ${config.domainContext.trim()}` : '',
+    config?.geoContext?.region ? `Geographic context: ${config.geoContext.region}` : '',
+    nlu ? `Semantic analysis (reference only, never render its text): ${typeof nlu === 'string' ? nlu : JSON.stringify(nlu)}` : '',
+    'Preserve the communicative intention. Follow the chosen elements and spatial composition; use the context to interpret them, not to add unrelated objects. Derive audience, medium and viewing conditions only from the supplied context. Do not draw analysis text or identifiers.',
+  ].filter(Boolean).join('\n');
 }
 
 export function composeGeminiImagePrompt(elements, prompt, utterance, nlu, config) {
   return [
     `AAC pictogram: "${utterance}"`,
-    nluContext(nlu, 'Semantic context'),
+    semanticContext(nlu, config),
     '',
     'Visual elements (hierarchy):',
     formatElements(elements),
@@ -47,7 +51,7 @@ export function composeRecraftPrompt(elements, prompt, utterance, nlu, config) {
   const isEs = (nlu?.lang || config?.lang || 'es-419').startsWith('es');
   const full = [
     isEs ? `Pictograma AAC: "${utterance}"` : `AAC Pictogram: "${utterance}"`,
-    nluContext(nlu, isEs ? 'Contexto semántico' : 'Semantic context'),
+    semanticContext(nlu, config),
     '',
     isEs ? 'Elementos (jerarquía visual):' : 'Elements (visual hierarchy):',
     formatElements(elements),
@@ -76,7 +80,7 @@ export function composeQuiverRequest(elements, prompt, utterance, nlu, config) {
   return {
     prompt: [
       `AAC pictogram: "${utterance}"`,
-      nluContext(nlu, 'Semantic context'),
+      semanticContext(nlu, config),
       '',
       'Visual elements (hierarchy):',
       formatElements(elements),
@@ -87,7 +91,7 @@ export function composeQuiverRequest(elements, prompt, utterance, nlu, config) {
     instructions: [
       config?.visualStylePrompt || 'Flat pictogram style, simple vector design.',
       '',
-      'Construction: an AAC communication-board pictogram read at 96 px. Filled shapes on a plain white background, centred, square 512x512 view box, generous padding. No text, letters, numbers, labels or watermarks.',
+      'Construction: use the supplied context of use, semantic analysis and spatial composition. Square 512x512 view box with generous padding. Follow the library visual style; use a plain white background when none is specified. No text, letters, numbers, labels or watermarks.',
     ].join('\n'),
   };
 }

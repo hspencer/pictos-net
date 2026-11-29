@@ -101,6 +101,7 @@ test('loading repairs NLU silently and safely: originals kept, media untouched, 
   const legacy = { ...structuredClone(valid), metadata: { ...valid.metadata, speech_act: 'Directive' }, visual_guidelines: { ...valid.visual_guidelines, temporal: 'AHORA' } };
   const stored = { id: 'R1', UTTERANCE: 'Beber agua', NLU: legacy, bitmap: 'data:image/jpeg;base64,AAA', rawSvg: '<svg/>' };
   const row = sanitizeRow(structuredClone(stored));
+  assert.ok(row.NLU && typeof row.NLU !== 'string');
   assert.equal(row.NLU.metadata.speech_act, 'directive');
   assert.equal(row.NLU.visual_guidelines.temporal, 'immediate');
   assert.deepEqual(row.nluMigration!.changes.map(c => [c.path, c.from, c.to, c.rule]), [

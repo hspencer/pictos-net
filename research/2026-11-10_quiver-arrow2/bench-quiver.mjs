@@ -9,7 +9,7 @@ const root = process.cwd();
 const key = fs.readFileSync(path.join(root, '.env'), 'utf8').match(/^QUIVER_API_KEY=(.*)$/m)[1].replace(/^["']|["']$/g, '');
 const { composeGeminiImagePrompt } = await import(path.join(root, 'netlify/functions/_shared/imagePrompts.js'));
 const AIGA = 'Pictograma vectorial plano, estilo señalética AIGA/DOT, silueta simplificada y contundente, abstracción media conservando los detalles concretos relevantes, grosor de trazo uniforme, contornos monolineales, colores planos y sólidos — sin degradados, sin sombras, sin texturas, sin elementos decorativos. Estética adulta y neutra, sobria y funcional. Formas geométricas limpias, silueta clara y legible, peso visual consistente en toda la serie.';
-const lib = JSON.parse(fs.readFileSync(path.join(root, 'public/libraries/pictos-senaletica.json'), 'utf8'));
+const lib = JSON.parse(fs.readFileSync(path.join(root, 'public/libraries/es/pictos-senaletica.json'), 'utf8'));
 const SENAL = lib.config.visualStylePrompt;
 const refs = [16, 22].map(i => ({ base64: lib.rows[i].bitmap.replace(/^data:[^,]+,/, '') }));
 const CONSTRUCTION = 'Construction: an AAC communication-board pictogram read at 96 px. Filled shapes on a plain white background, centred, square 512x512 view box, generous padding. No text, letters, numbers or labels.';

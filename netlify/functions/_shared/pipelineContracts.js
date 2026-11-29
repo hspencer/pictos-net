@@ -116,13 +116,13 @@ export function withContractRepairNote(request, toolName, issues) {
  * PipelineContractError is repaired — transport and no-tool errors propagate at
  * once. callModel(model, request) returns the provider response; extractTool and
  * accept are the caller's own, so browser and server keep their extraction and
- * error-augmentation. Returns { result, response } from the accepted attempt. */
+ * error-augmentation. Returns { result, response, acceptedRequest } from the accepted attempt. */
 export async function runWithContractRepair({ request, toolName, callModel, extractTool, accept, onRepair, maxRepairs = MAX_CONTRACT_REPAIRS }) {
   let current = request;
   for (let attempt = 0; ; attempt++) {
     const response = await callModel(current.model, current);
     try {
-      return { result: accept(extractTool(response)), response };
+      return { result: accept(extractTool(response)), response, acceptedRequest: current };
     } catch (error) {
       if (error?.code !== 'pipeline_contract_invalid' || attempt >= maxRepairs) throw error;
       onRepair?.(attempt + 1, error.issues ?? []);
@@ -248,6 +248,11 @@ Reglas:
     };
 }
 
+function compositionDomainContext(config) {
+  const context = config.domainContext?.trim();
+  return context ? `Domain context: ${JSON.stringify(context)}. Ground visual choices and spatial articulation (relative position, scale, focus and connections) in this context of use. Apply any stated audience, medium and viewing conditions; do not invent them. Preserve the communicative intention and return one composition.\n` : '';
+}
+
 export function buildCompositionRequest(nlu, config = {}) {
     if (!validateNluDocument(nlu)) throw storedInputError(validateNluDocument.errors, nlu);
     const targetLang = nlu.lang;
@@ -278,7 +283,7 @@ Prompt rules:
 — Describe only TOPOLOGY (relative position, size, connections). No style.
 — 3–6 sentences maximum.
 
-${config.domainContext?.trim() ? `Domain context: "${config.domainContext.trim()}" — all element IDs and visual choices must be grounded in this domain.\n` : ''}You MUST invoke the compose_pictogram tool with both \`elements\` and \`prompt\`.`;
+${compositionDomainContext(config)}You MUST invoke the compose_pictogram tool with both \`elements\` and \`prompt\`.`;
 
 
     const model = configuredModelId(config, 2);
@@ -297,7 +302,7 @@ export function buildSpatialPromptRequest(nlu, elements, config = {}) {
   const model = configuredModelId(config, 2);
   return {
     model, max_tokens: 1024,
-    system: `You are the Spatial Articulation Node in PictoNet. Regenerate only the spatial composition prompt for the supplied complete NLU and unchanged element tree. Write in ${nlu.lang}. Reference every semantic child ID in single quotes. You may reference the synthetic root but do not invent IDs. Describe topology and composition, not style. Use 3–6 sentences. Invoke ${SPATIAL_TOOL} with the prompt.`,
+    system: `You are the Spatial Articulation Node in PictoNet. Regenerate only the spatial composition prompt for the supplied complete NLU and unchanged element tree. Write in ${nlu.lang}. Reference every semantic child ID in single quotes. You may reference the synthetic root but do not invent IDs. Describe topology and composition, not style. Use 3–6 sentences. ${compositionDomainContext(config)}Invoke ${SPATIAL_TOOL} with the prompt.`,
     tools: [{ name: SPATIAL_TOOL, description: 'Return only a replacement spatial prompt for the existing semantic tree.', input_schema: {
       type: 'object', additionalProperties: false, required: ['prompt'],
       properties: { prompt: { type: 'string', pattern: '\\S' } },

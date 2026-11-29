@@ -1,0 +1,1952 @@
+{
+  "config": {
+    "lang": "es-419",
+    "name": "Escena descriptiva",
+    "credits": "MediaFranca",
+    "license": "cc0",
+    "visualStylePrompt": "Pictograma en el estilo clásico de ARASAAC para sistemas de comunicación aumentativa. Trazo de línea negra uniforme, limpia, de grosor medio-grueso, con terminaciones y esquinas ligeramente redondeadas de apariencia amigable. La figura humana se representa como un muñeco de palo estilizado (stickman): cabeza circular negra separada del torso por un espacio negativo, tronco y extremidades lineales de grosor medio. Paleta de colores muy vivos, planos y saturados (máximo 4 colores), con la piel en un tono amarillo plano icónico. Sin volumen, con un nivel de abstracción funcional y directo que une la esquematización con detalles descriptivos sencillos para los objetos cotidianos.",
+    "geoContext": {
+      "lat": "-33.0245",
+      "lng": "-71.5518",
+      "region": "Viña del Mar, Región de Valparaíso, Chile"
+    },
+    "svgStyleDefs": [
+      {
+        "id": "25j39jsuy",
+        "selectors": [
+          ".main",
+          ".primary",
+          ".foreground"
+        ],
+        "description": "Primary dark fill with white outline",
+        "rules": [
+          {
+            "id": "0lfq3crm9",
+            "property": "fill",
+            "value": "#1a1a1a"
+          },
+          {
+            "id": "tgq7x2d0l",
+            "property": "stroke",
+            "value": "#ffffff"
+          },
+          {
+            "id": "8u2pf8vtl",
+            "property": "stroke-width",
+            "value": "3pt"
+          },
+          {
+            "id": "bz9r4b1as",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "dz2xklw4m",
+        "selectors": [
+          ".secondary",
+          ".background"
+        ],
+        "description": "Secondary white fill with dark outline",
+        "rules": [
+          {
+            "id": "nne4mlv0k",
+            "property": "fill",
+            "value": "#ffffff"
+          },
+          {
+            "id": "ksxzm5zdy",
+            "property": "stroke",
+            "value": "#1a1a1a"
+          },
+          {
+            "id": "hvvgpk0tg",
+            "property": "stroke-width",
+            "value": "3pt"
+          },
+          {
+            "id": "cb2lrmcat",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "rv4bvmo03",
+        "selectors": [
+          ".tertiary",
+          ".neutral"
+        ],
+        "description": "Tertiary gray fill",
+        "rules": [
+          {
+            "id": "89ahx33r3",
+            "property": "fill",
+            "value": "#98a0ae"
+          },
+          {
+            "id": "a9p6rtlh0",
+            "property": "stroke",
+            "value": "#7e838b"
+          },
+          {
+            "id": "7qc6xrbj6",
+            "property": "stroke-width",
+            "value": "3pt"
+          },
+          {
+            "id": "dwn8qr0fz",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "yud8fg8so",
+        "selectors": [
+          ".accent",
+          ".highlight"
+        ],
+        "description": "Cyan accent color",
+        "rules": [
+          {
+            "id": "8xr7ljyn7",
+            "property": "fill",
+            "value": "#00ccff"
+          },
+          {
+            "id": "2tfbeb0fo",
+            "property": "stroke",
+            "value": "#06a0c6"
+          }
+        ]
+      },
+      {
+        "id": "4zvunm8av",
+        "selectors": [
+          ".red",
+          ".danger"
+        ],
+        "description": "Semantic Red",
+        "rules": [
+          {
+            "id": "aqh2twinq",
+            "property": "fill",
+            "value": "#ef4444"
+          },
+          {
+            "id": "9jgntkvb9",
+            "property": "stroke",
+            "value": "#b91c1c"
+          }
+        ]
+      },
+      {
+        "id": "s1a6muqyu",
+        "selectors": [
+          ".green",
+          ".success"
+        ],
+        "description": "Semantic Green",
+        "rules": [
+          {
+            "id": "fza7hh1mr",
+            "property": "fill",
+            "value": "#22c55e"
+          },
+          {
+            "id": "zrlnfl7vq",
+            "property": "stroke",
+            "value": "#15803d"
+          }
+        ]
+      },
+      {
+        "id": "e1pktvl6q",
+        "selectors": [
+          ".w",
+          ".white"
+        ],
+        "description": "White fill, no stroke",
+        "rules": [
+          {
+            "id": "i6xd5qn73",
+            "property": "fill",
+            "value": "#ffffff"
+          },
+          {
+            "id": "as2ftlj3z",
+            "property": "stroke",
+            "value": "none"
+          }
+        ]
+      },
+      {
+        "id": "rxp924dca",
+        "selectors": [
+          ".glow"
+        ],
+        "description": "Effect: Blue Glow",
+        "rules": [
+          {
+            "id": "lwzect9r9",
+            "property": "filter",
+            "value": "drop-shadow(0 0 4pt #0ea5e9)"
+          },
+          {
+            "id": "uf57793k4",
+            "property": "stroke",
+            "value": "none"
+          }
+        ]
+      },
+      {
+        "id": "7x2fa55zm",
+        "selectors": [
+          ".warning",
+          ".caution"
+        ],
+        "description": "Semantic: Warning amber",
+        "rules": [
+          {
+            "id": "kzy3mwh3a",
+            "property": "fill",
+            "value": "#f59e0b"
+          },
+          {
+            "id": "3y652izpa",
+            "property": "stroke",
+            "value": "#b45309"
+          }
+        ]
+      },
+      {
+        "id": "9s0q7i677",
+        "selectors": [
+          ".info"
+        ],
+        "description": "Semantic: Information blue",
+        "rules": [
+          {
+            "id": "6nq3sjatb",
+            "property": "fill",
+            "value": "#3b82f6"
+          },
+          {
+            "id": "rrvuorcsu",
+            "property": "stroke",
+            "value": "#1d4ed8"
+          }
+        ]
+      },
+      {
+        "id": "rnj7u5zp0",
+        "selectors": [
+          ".skin-1"
+        ],
+        "description": "Skin tone: Light",
+        "rules": [
+          {
+            "id": "rnl7fnxia",
+            "property": "fill",
+            "value": "#fde8d0"
+          },
+          {
+            "id": "dap87cs3h",
+            "property": "stroke",
+            "value": "#dbb896"
+          }
+        ]
+      },
+      {
+        "id": "1gqge6dcv",
+        "selectors": [
+          ".skin-2"
+        ],
+        "description": "Skin tone: Medium light",
+        "rules": [
+          {
+            "id": "hf6hek51m",
+            "property": "fill",
+            "value": "#d4a574"
+          },
+          {
+            "id": "75311acig",
+            "property": "stroke",
+            "value": "#a87d56"
+          }
+        ]
+      },
+      {
+        "id": "bcr5fsvz7",
+        "selectors": [
+          ".skin-3"
+        ],
+        "description": "Skin tone: Medium dark",
+        "rules": [
+          {
+            "id": "tfdukh9c5",
+            "property": "fill",
+            "value": "#7a5230"
+          },
+          {
+            "id": "jo6eofsl4",
+            "property": "stroke",
+            "value": "#5e3d22"
+          }
+        ]
+      },
+      {
+        "id": "7at1fjme2",
+        "selectors": [
+          ".skin-4"
+        ],
+        "description": "Skin tone: Dark",
+        "rules": [
+          {
+            "id": "imk1skkc1",
+            "property": "fill",
+            "value": "#4a3222"
+          },
+          {
+            "id": "5kmlia43h",
+            "property": "stroke",
+            "value": "#2e1f15"
+          }
+        ]
+      },
+      {
+        "id": "oizhw3a1d",
+        "selectors": [
+          ".sienna"
+        ],
+        "description": "Earth: Burnt sienna",
+        "rules": [
+          {
+            "id": "4c1msfgtr",
+            "property": "fill",
+            "value": "#a0522d"
+          },
+          {
+            "id": "imm1m9zsv",
+            "property": "stroke",
+            "value": "#6b371e"
+          }
+        ]
+      },
+      {
+        "id": "5octd15oo",
+        "selectors": [
+          ".leaf",
+          ".vegetation"
+        ],
+        "description": "Nature: Leaf green",
+        "rules": [
+          {
+            "id": "jm5cq82kf",
+            "property": "fill",
+            "value": "#4d7c0f"
+          },
+          {
+            "id": "4o7zjnsp7",
+            "property": "stroke",
+            "value": "#365314"
+          }
+        ]
+      },
+      {
+        "id": "7bf1yxd9m",
+        "selectors": [
+          ".sky"
+        ],
+        "description": "Nature: Sky blue",
+        "rules": [
+          {
+            "id": "1sf65xu8c",
+            "property": "fill",
+            "value": "#7dd3fc"
+          },
+          {
+            "id": "e02j4hemg",
+            "property": "stroke",
+            "value": "#38bdf8"
+          }
+        ]
+      },
+      {
+        "id": "te9dhgqoy",
+        "selectors": [
+          ".sand"
+        ],
+        "description": "Nature: Sand / beach",
+        "rules": [
+          {
+            "id": "c9fi3dvxf",
+            "property": "fill",
+            "value": "#e8d5a3"
+          },
+          {
+            "id": "pgrnoufl9",
+            "property": "stroke",
+            "value": "#c4aa6a"
+          }
+        ]
+      },
+      {
+        "id": "o8500dz60",
+        "selectors": [
+          ".shadow"
+        ],
+        "description": "Shadow: Neutral mid-gray",
+        "rules": [
+          {
+            "id": "ubfgwbz8q",
+            "property": "fill",
+            "value": "#6b7280"
+          },
+          {
+            "id": "ghqtdfyby",
+            "property": "stroke",
+            "value": "none"
+          },
+          {
+            "id": "dumybkxq4",
+            "property": "opacity",
+            "value": "0.5"
+          }
+        ]
+      },
+      {
+        "id": "gzm1p0xct",
+        "selectors": [
+          ".shadow-warm"
+        ],
+        "description": "Shadow: Warm brown-gray",
+        "rules": [
+          {
+            "id": "63xee37ks",
+            "property": "fill",
+            "value": "#78716c"
+          },
+          {
+            "id": "gexuxyakn",
+            "property": "stroke",
+            "value": "none"
+          },
+          {
+            "id": "lo05w2674",
+            "property": "opacity",
+            "value": "0.4"
+          }
+        ]
+      },
+      {
+        "id": "qie1a0e7u",
+        "selectors": [
+          ".gray-light"
+        ],
+        "description": "Gray: Light (background planes)",
+        "rules": [
+          {
+            "id": "h1me60c1e",
+            "property": "fill",
+            "value": "#d1d5db"
+          },
+          {
+            "id": "izt0yzyq2",
+            "property": "stroke",
+            "value": "#9ca3af"
+          }
+        ]
+      },
+      {
+        "id": "v9yiuyitq",
+        "selectors": [
+          ".gray-mid"
+        ],
+        "description": "Gray: Medium (secondary elements)",
+        "rules": [
+          {
+            "id": "nfu7sv0qb",
+            "property": "fill",
+            "value": "#6b7280"
+          },
+          {
+            "id": "lpckgf71d",
+            "property": "stroke",
+            "value": "#4b5563"
+          }
+        ]
+      },
+      {
+        "id": "ft74b1qm2",
+        "selectors": [
+          ".gold",
+          ".metallic-gold"
+        ],
+        "description": "Material: Gold",
+        "rules": [
+          {
+            "id": "b8fzgpehx",
+            "property": "fill",
+            "value": "#d4a017"
+          },
+          {
+            "id": "5ol0hl86j",
+            "property": "stroke",
+            "value": "#a07c12"
+          }
+        ]
+      },
+      {
+        "id": "3dmeff1xs",
+        "selectors": [
+          ".copper"
+        ],
+        "description": "Material: Copper",
+        "rules": [
+          {
+            "id": "wf4j0k4rv",
+            "property": "fill",
+            "value": "#b87333"
+          },
+          {
+            "id": "pwpbqoz9v",
+            "property": "stroke",
+            "value": "#8a5524"
+          }
+        ]
+      },
+      {
+        "id": "uqsh8efst",
+        "selectors": [
+          ".orange"
+        ],
+        "description": "Chromatic: Orange",
+        "rules": [
+          {
+            "id": "trm5spyql",
+            "property": "fill",
+            "value": "#f97316"
+          },
+          {
+            "id": "q55za2oec",
+            "property": "stroke",
+            "value": "#c2410c"
+          }
+        ]
+      },
+      {
+        "id": "5xj4zg1fg",
+        "selectors": [
+          ".purple",
+          ".violet"
+        ],
+        "description": "Chromatic: Purple",
+        "rules": [
+          {
+            "id": "szo13amx5",
+            "property": "fill",
+            "value": "#a855f7"
+          },
+          {
+            "id": "3ws2vvl38",
+            "property": "stroke",
+            "value": "#7e22ce"
+          }
+        ]
+      },
+      {
+        "id": "egj53fpeo",
+        "selectors": [
+          ".pink"
+        ],
+        "description": "Chromatic: Pink",
+        "rules": [
+          {
+            "id": "gq1cjhwal",
+            "property": "fill",
+            "value": "#ec4899"
+          },
+          {
+            "id": "g8ock2zsy",
+            "property": "stroke",
+            "value": "#be185d"
+          }
+        ]
+      },
+      {
+        "id": "bupq2kmy0",
+        "selectors": [
+          ".teal"
+        ],
+        "description": "Chromatic: Teal",
+        "rules": [
+          {
+            "id": "mmowwp71h",
+            "property": "fill",
+            "value": "#14b8a6"
+          },
+          {
+            "id": "rzg5x1lb8",
+            "property": "stroke",
+            "value": "#0f766e"
+          }
+        ]
+      },
+      {
+        "id": "w8hduyj2h",
+        "selectors": [
+          ".navy",
+          ".blue-dark"
+        ],
+        "description": "Chromatic: Navy blue",
+        "rules": [
+          {
+            "id": "3br1tbgac",
+            "property": "fill",
+            "value": "#12379b"
+          },
+          {
+            "id": "v7ay1lxfk",
+            "property": "stroke",
+            "value": "#0c2568"
+          }
+        ]
+      },
+      {
+        "id": "oi35wjsfp",
+        "selectors": [
+          ".st-dark"
+        ],
+        "description": "Stroke modifier: Dark",
+        "rules": [
+          {
+            "id": "stwkpeitk",
+            "property": "stroke",
+            "value": "#000000"
+          },
+          {
+            "id": "a7ec0kzrf",
+            "property": "stroke-width",
+            "value": "3pt"
+          },
+          {
+            "id": "lrr5trc20",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "bue89p1ed",
+        "selectors": [
+          ".st-light"
+        ],
+        "description": "Stroke modifier: Light",
+        "rules": [
+          {
+            "id": "spp16wdzt",
+            "property": "stroke",
+            "value": "#ffffff"
+          },
+          {
+            "id": "e66pc4nrf",
+            "property": "stroke-width",
+            "value": "3pt"
+          },
+          {
+            "id": "nuukufgmb",
+            "property": "fill",
+            "value": "none"
+          },
+          {
+            "id": "4s4kh21d8",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "0tlurhx4d",
+        "selectors": [
+          ".st-thin"
+        ],
+        "description": "Stroke modifier: Thin (1pt)",
+        "rules": [
+          {
+            "id": "n0647j84h",
+            "property": "stroke-width",
+            "value": "1pt"
+          },
+          {
+            "id": "4njqm3lwq",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "ch2d6tie6",
+        "selectors": [
+          ".st-thick"
+        ],
+        "description": "Stroke modifier: Thick (5pt)",
+        "rules": [
+          {
+            "id": "usagnj7yv",
+            "property": "stroke-width",
+            "value": "5pt"
+          },
+          {
+            "id": "2bh1gcnjs",
+            "property": "vector-effect",
+            "value": "non-scaling-stroke"
+          }
+        ]
+      },
+      {
+        "id": "5ha6l5nsr",
+        "selectors": [
+          ".st-none"
+        ],
+        "description": "Stroke modifier: No stroke",
+        "rules": [
+          {
+            "id": "k17h3q0eb",
+            "property": "stroke",
+            "value": "none"
+          }
+        ]
+      },
+      {
+        "id": "1mb49cof8",
+        "selectors": [
+          ".dashed"
+        ],
+        "description": "Stroke modifier: Dashed Round",
+        "rules": [
+          {
+            "id": "w8grkfmb2",
+            "property": "stroke-dasharray",
+            "value": "4 8"
+          },
+          {
+            "id": "iy82v1611",
+            "property": "fill",
+            "value": "none"
+          },
+          {
+            "id": "mo55dnkr7",
+            "property": "stroke",
+            "value": "#636363"
+          },
+          {
+            "id": "9slbg8tdq",
+            "property": "stroke-width",
+            "value": "3pt"
+          },
+          {
+            "id": "x2s5q8mxe",
+            "property": "stroke-linecap",
+            "value": "round"
+          }
+        ]
+      },
+      {
+        "id": "mfbq4gdrf",
+        "selectors": [
+          ".dotted"
+        ],
+        "description": "Stroke modifier: Dotted",
+        "rules": [
+          {
+            "id": "u7mt1ntoj",
+            "property": "stroke-dasharray",
+            "value": "2 4"
+          },
+          {
+            "id": "bncp21eau",
+            "property": "stroke-linecap",
+            "value": "round"
+          },
+          {
+            "id": "qi4dpseti",
+            "property": "fill",
+            "value": "none"
+          },
+          {
+            "id": "mjgbhc50i",
+            "property": "stroke",
+            "value": "#636363"
+          },
+          {
+            "id": "rtkkx165v",
+            "property": "stroke-width",
+            "value": "2pt"
+          }
+        ]
+      },
+      {
+        "id": "3gzfvyqor",
+        "selectors": [
+          ".glow-warm"
+        ],
+        "description": "Effect: Warm amber glow",
+        "rules": [
+          {
+            "id": "b6p6fr8qo",
+            "property": "filter",
+            "value": "drop-shadow(0 0 4pt #f59e0b)"
+          }
+        ]
+      },
+      {
+        "id": "hq65unzt0",
+        "selectors": [
+          ".glow-red"
+        ],
+        "description": "Effect: Red alert glow",
+        "rules": [
+          {
+            "id": "wcgb64a3y",
+            "property": "filter",
+            "value": "drop-shadow(0 0 4pt #ef4444)"
+          }
+        ]
+      },
+      {
+        "id": "2riocqtk5",
+        "selectors": [
+          ".flat"
+        ],
+        "description": "Effect: Flat (no stroke, no effects)",
+        "rules": [
+          {
+            "id": "k1lfumoeh",
+            "property": "stroke",
+            "value": "none"
+          },
+          {
+            "id": "hkiereqll",
+            "property": "filter",
+            "value": "none"
+          }
+        ]
+      },
+      {
+        "id": "vn22zimse",
+        "selectors": [
+          ".anim-blink"
+        ],
+        "description": "Animation: Blink",
+        "rules": [
+          {
+            "id": "se9e4z4ef",
+            "property": "animation",
+            "value": "kf-blink 1.5s infinite ease-in-out"
+          },
+          {
+            "id": "b3uvk9lut",
+            "property": "--kf-blink-min",
+            "value": "0.4"
+          }
+        ]
+      },
+      {
+        "id": "fh803ogh5",
+        "selectors": [
+          ".anim-beat"
+        ],
+        "description": "Animation: Heartbeat",
+        "rules": [
+          {
+            "id": "sovsmqihl",
+            "property": "animation",
+            "value": "kf-beat 1.5s infinite ease-in-out"
+          },
+          {
+            "id": "r8r7dkb5f",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "gftrstrre",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "zqdu0kfpi",
+            "property": "--kf-beat-scale",
+            "value": "1.15"
+          }
+        ]
+      },
+      {
+        "id": "2oozg51mi",
+        "selectors": [
+          ".anim-swing"
+        ],
+        "description": "Animation: Swing",
+        "rules": [
+          {
+            "id": "9uzrqq85e",
+            "property": "animation",
+            "value": "kf-swing 2s infinite ease-in-out"
+          },
+          {
+            "id": "m5osphfh6",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "f7fn4pife",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "htby529j5",
+            "property": "--kf-swing-angle",
+            "value": "15"
+          }
+        ]
+      },
+      {
+        "id": "hqk0wsrdt",
+        "selectors": [
+          ".slide-r"
+        ],
+        "description": "Animation: Slide Horizontal",
+        "rules": [
+          {
+            "id": "shmvmty5j",
+            "property": "animation",
+            "value": "kf-slide-r 2s infinite ease-in-out"
+          },
+          {
+            "id": "29l5wm3m7",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "h6pg0l4l6",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "plgj1636m",
+            "property": "--kf-slide-r-dist",
+            "value": "15"
+          }
+        ]
+      },
+      {
+        "id": "th5jvx0lv",
+        "selectors": [
+          ".slide-u"
+        ],
+        "description": "Animation: Slide Vertical",
+        "rules": [
+          {
+            "id": "xavywu7e3",
+            "property": "animation",
+            "value": "kf-slide-u 2s infinite ease-in-out"
+          },
+          {
+            "id": "3o0pry4km",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "0vqorpqk5",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "nuz7n6ip0",
+            "property": "--kf-slide-u-dist",
+            "value": "15"
+          }
+        ]
+      },
+      {
+        "id": "8nflkd86t",
+        "selectors": [
+          ".spin-cw"
+        ],
+        "description": "Animation: Full rotation clockwise",
+        "rules": [
+          {
+            "id": "hud6kxc2z",
+            "property": "animation",
+            "value": "kf-spin-cw 3s infinite linear"
+          },
+          {
+            "id": "0f5c6wcbv",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "uwwjvryqt",
+            "property": "transform-origin",
+            "value": "center"
+          }
+        ]
+      },
+      {
+        "id": "0ccfgo9mn",
+        "selectors": [
+          ".spin-ccw"
+        ],
+        "description": "Animation: Full rotation counter-clockwise",
+        "rules": [
+          {
+            "id": "ujz2bmkfo",
+            "property": "animation",
+            "value": "kf-spin-ccw 3s infinite linear"
+          },
+          {
+            "id": "6nzpyzgtv",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "1chdsvfkt",
+            "property": "transform-origin",
+            "value": "center"
+          }
+        ]
+      },
+      {
+        "id": "6wih4jqlw",
+        "selectors": [
+          ".rock"
+        ],
+        "description": "Animation: Pendulum rock (partial rotation)",
+        "rules": [
+          {
+            "id": "wk800qmpu",
+            "property": "animation",
+            "value": "kf-rock 2s infinite ease-in-out"
+          },
+          {
+            "id": "9oszebfsy",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "6irxtj0if",
+            "property": "transform-origin",
+            "value": "center top"
+          },
+          {
+            "id": "o8ojz3dup",
+            "property": "--kf-rock-angle",
+            "value": "25"
+          }
+        ]
+      },
+      {
+        "id": "95n0e9zj5",
+        "selectors": [
+          ".gesture-r"
+        ],
+        "description": "Animation: Gesture right (ease-out exit)",
+        "rules": [
+          {
+            "id": "ru5zr68fs",
+            "property": "animation",
+            "value": "kf-gesture-r 1.5s infinite ease-out"
+          },
+          {
+            "id": "ced0zx8x4",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "zt3gebja0",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "phoxlqrsv",
+            "property": "--kf-gesture-r-dist",
+            "value": "30"
+          }
+        ]
+      },
+      {
+        "id": "pa9gcpj2q",
+        "selectors": [
+          ".gesture-l"
+        ],
+        "description": "Animation: Gesture left (ease-out exit)",
+        "rules": [
+          {
+            "id": "2midevryv",
+            "property": "animation",
+            "value": "kf-gesture-l 1.5s infinite ease-out"
+          },
+          {
+            "id": "i7h8l1rig",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "kljek1u9d",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "h93gdupjp",
+            "property": "--kf-gesture-l-dist",
+            "value": "30"
+          }
+        ]
+      },
+      {
+        "id": "2p4442v9q",
+        "selectors": [
+          ".gesture-d"
+        ],
+        "description": "Animation: Gesture down (falling ease-in)",
+        "rules": [
+          {
+            "id": "8rtyhjslf",
+            "property": "animation",
+            "value": "kf-gesture-d 1.5s infinite ease-in"
+          },
+          {
+            "id": "8r172l6rc",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "f52duj24k",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "ayjhhjvwg",
+            "property": "--kf-gesture-d-dist",
+            "value": "25"
+          }
+        ]
+      },
+      {
+        "id": "k3f9oxyjk",
+        "selectors": [
+          ".inflate-rise"
+        ],
+        "description": "Animation: Inflate and rise (balloon)",
+        "rules": [
+          {
+            "id": "u26266dcq",
+            "property": "animation",
+            "value": "kf-inflate-rise 2.5s infinite ease-out"
+          },
+          {
+            "id": "6lpb8l6q1",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "1nfp8bzsz",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "4f9m5hgpo",
+            "property": "--kf-inflate-scale",
+            "value": "1.3"
+          },
+          {
+            "id": "09ibjvibg",
+            "property": "--kf-inflate-rise",
+            "value": "15"
+          }
+        ]
+      },
+      {
+        "id": "svgkahxq7",
+        "selectors": [
+          ".pop-in"
+        ],
+        "description": "Animation: Pop in (appear with overshoot)",
+        "rules": [
+          {
+            "id": "l69gxvjow",
+            "property": "animation",
+            "value": "kf-pop-in 0.6s ease-out both"
+          },
+          {
+            "id": "98dsiu0rl",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "5onfuk75o",
+            "property": "transform-origin",
+            "value": "center"
+          }
+        ]
+      },
+      {
+        "id": "xt2zh6gpq",
+        "selectors": [
+          ".pulse"
+        ],
+        "description": "Animation: Pulse (subtle opacity throb)",
+        "rules": [
+          {
+            "id": "trr7t1dm7",
+            "property": "animation",
+            "value": "kf-pulse 2s infinite ease-in-out"
+          },
+          {
+            "id": "fu8rndebp",
+            "property": "--kf-pulse-min",
+            "value": "0.6"
+          }
+        ]
+      },
+      {
+        "id": "4fnya80my",
+        "selectors": [
+          ".shake"
+        ],
+        "description": "Animation: Shake (horizontal vibration)",
+        "rules": [
+          {
+            "id": "2y40dkpr0",
+            "property": "animation",
+            "value": "kf-shake 0.6s infinite ease-in-out"
+          },
+          {
+            "id": "qrubhdl2e",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "2bjhfmsmc",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "7j8wgnxc6",
+            "property": "--kf-shake-amp",
+            "value": "8"
+          }
+        ]
+      },
+      {
+        "id": "5dladmixu",
+        "selectors": [
+          ".tremble"
+        ],
+        "description": "Animation: Tremble (micro-vibration, fear/cold)",
+        "rules": [
+          {
+            "id": "wxhch1900",
+            "property": "animation",
+            "value": "kf-tremble 0.15s infinite linear"
+          },
+          {
+            "id": "d33f5qah1",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "6d2olacrz",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "g3dn7z3uq",
+            "property": "--kf-tremble-amp",
+            "value": "3"
+          }
+        ]
+      },
+      {
+        "id": "mfj51l8l6",
+        "selectors": [
+          ".bounce"
+        ],
+        "description": "Animation: Bounce (elastic vertical)",
+        "rules": [
+          {
+            "id": "2vs2kdtsp",
+            "property": "animation",
+            "value": "kf-bounce 1.5s infinite ease-in-out"
+          },
+          {
+            "id": "l5fa7zvke",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "mxkw7468y",
+            "property": "transform-origin",
+            "value": "center bottom"
+          },
+          {
+            "id": "l9vamll8s",
+            "property": "--kf-bounce-h",
+            "value": "25"
+          }
+        ]
+      },
+      {
+        "id": "2qyyw6jjd",
+        "selectors": [
+          ".float"
+        ],
+        "description": "Animation: Float (gentle levitation)",
+        "rules": [
+          {
+            "id": "uh45ut075",
+            "property": "animation",
+            "value": "kf-float 3s infinite ease-in-out"
+          },
+          {
+            "id": "cyhs7e9r5",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "y4pqwt64t",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "0dq35pt12",
+            "property": "--kf-float-h",
+            "value": "14"
+          }
+        ]
+      },
+      {
+        "id": "dverjhyoz",
+        "selectors": [
+          ".nod-yes"
+        ],
+        "description": "Animation: Nod yes (vertical affirmation)",
+        "rules": [
+          {
+            "id": "8zn9rakgl",
+            "property": "animation",
+            "value": "kf-nod-yes 1s infinite ease-in-out"
+          },
+          {
+            "id": "ltwa4acss",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "es9etgg1u",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "6ybuf7i1n",
+            "property": "--kf-nod-yes-d",
+            "value": "8"
+          }
+        ]
+      },
+      {
+        "id": "o98lrcx8k",
+        "selectors": [
+          ".nod-no"
+        ],
+        "description": "Animation: Nod no (horizontal denial)",
+        "rules": [
+          {
+            "id": "qmnvcpqs1",
+            "property": "animation",
+            "value": "kf-nod-no 0.8s infinite ease-in-out"
+          },
+          {
+            "id": "ajr8jnc2m",
+            "property": "transform-box",
+            "value": "fill-box"
+          },
+          {
+            "id": "zy5nlbcxh",
+            "property": "transform-origin",
+            "value": "center"
+          },
+          {
+            "id": "bpbablamc",
+            "property": "--kf-nod-no-d",
+            "value": "8"
+          }
+        ]
+      },
+      {
+        "id": "8vqq287ds",
+        "selectors": [
+          ".fade-in"
+        ],
+        "description": "Animation: Fade in (one-shot)",
+        "rules": [
+          {
+            "id": "zjjkfligs",
+            "property": "animation",
+            "value": "kf-fade-in 1.5s ease-out both"
+          }
+        ]
+      }
+    ],
+    "svgKeyframes": [
+      {
+        "id": "t953liome",
+        "name": "kf-blink",
+        "keyframes": "0%, 100% { opacity: 1; }\n  50% { opacity: var(--kf-blink-min, 0.4); }",
+        "description": "Blink effect - fades in and out",
+        "parameters": [
+          {
+            "variable": "--kf-blink-min",
+            "label": "Opacidad mínima",
+            "min": 0,
+            "max": 0.9,
+            "default": 0.4,
+            "unit": "",
+            "step": 0.05
+          }
+        ]
+      },
+      {
+        "id": "udlfre3ht",
+        "name": "kf-beat",
+        "keyframes": "0%, 100% { scale: 1; }\n  50% { scale: var(--kf-beat-scale, 1.15); }",
+        "description": "Heartbeat effect - scales up and down",
+        "parameters": [
+          {
+            "variable": "--kf-beat-scale",
+            "label": "Escala pico",
+            "min": 1.05,
+            "max": 2.5,
+            "default": 1.15,
+            "unit": "",
+            "step": 0.05
+          }
+        ]
+      },
+      {
+        "id": "9flq5txn8",
+        "name": "kf-swing",
+        "keyframes": "20% { rotate: calc(var(--kf-swing-angle, 15) * 1deg); }\n  40% { rotate: calc(var(--kf-swing-angle, 15) * -0.667deg); }\n  60% { rotate: calc(var(--kf-swing-angle, 15) * 0.333deg); }\n  80% { rotate: calc(var(--kf-swing-angle, 15) * -0.333deg); }\n  100% { rotate: 0deg; }",
+        "description": "Swing effect - rotates side to side",
+        "parameters": [
+          {
+            "variable": "--kf-swing-angle",
+            "label": "Ángulo",
+            "min": 3,
+            "max": 45,
+            "default": 15,
+            "unit": "deg"
+          }
+        ]
+      },
+      {
+        "id": "lnh8mfifb",
+        "name": "kf-slide-r",
+        "keyframes": "0%, 100% { translate: 0 0; }\n  50% { translate: calc(var(--kf-slide-r-dist, 15) * 1px) 0; }",
+        "description": "Slide horizontal - moves left and right",
+        "parameters": [
+          {
+            "variable": "--kf-slide-r-dist",
+            "label": "Distancia",
+            "min": 2,
+            "max": 80,
+            "default": 15,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "1aiw22ye0",
+        "name": "kf-slide-u",
+        "keyframes": "0%, 100% { translate: 0 0; }\n  50% { translate: 0 calc(var(--kf-slide-u-dist, 15) * -1px); }",
+        "description": "Slide vertical - moves up and down",
+        "parameters": [
+          {
+            "variable": "--kf-slide-u-dist",
+            "label": "Distancia",
+            "min": 2,
+            "max": 80,
+            "default": 15,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "3ls91k42j",
+        "name": "kf-spin-cw",
+        "keyframes": "0% { rotate: 0deg; }\n  100% { rotate: 360deg; }",
+        "description": "Full clockwise rotation"
+      },
+      {
+        "id": "rcvl9w9v7",
+        "name": "kf-spin-ccw",
+        "keyframes": "0% { rotate: 0deg; }\n  100% { rotate: -360deg; }",
+        "description": "Full counter-clockwise rotation"
+      },
+      {
+        "id": "yes3701lv",
+        "name": "kf-rock",
+        "keyframes": "0%, 100% { rotate: 0deg; }\n  25% { rotate: calc(var(--kf-rock-angle, 25) * 1deg); }\n  75% { rotate: calc(var(--kf-rock-angle, 25) * -1deg); }",
+        "description": "Pendulum rocking motion",
+        "parameters": [
+          {
+            "variable": "--kf-rock-angle",
+            "label": "Ángulo",
+            "min": 5,
+            "max": 60,
+            "default": 25,
+            "unit": "deg"
+          }
+        ]
+      },
+      {
+        "id": "1s5lsv8fz",
+        "name": "kf-gesture-r",
+        "keyframes": "0% { translate: 0 0; opacity: 1; }\n  60% { translate: calc(var(--kf-gesture-r-dist, 30) * 1px) 0; opacity: 1; }\n  100% { translate: calc(var(--kf-gesture-r-dist, 30) * 1.667px) 0; opacity: 0; }",
+        "description": "Gesture right with ease-out exit",
+        "parameters": [
+          {
+            "variable": "--kf-gesture-r-dist",
+            "label": "Distancia",
+            "min": 5,
+            "max": 80,
+            "default": 30,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "gsrco376f",
+        "name": "kf-gesture-l",
+        "keyframes": "0% { translate: 0 0; opacity: 1; }\n  60% { translate: calc(var(--kf-gesture-l-dist, 30) * -1px) 0; opacity: 1; }\n  100% { translate: calc(var(--kf-gesture-l-dist, 30) * -1.667px) 0; opacity: 0; }",
+        "description": "Gesture left with ease-out exit",
+        "parameters": [
+          {
+            "variable": "--kf-gesture-l-dist",
+            "label": "Distancia",
+            "min": 5,
+            "max": 80,
+            "default": 30,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "gh111t7wi",
+        "name": "kf-gesture-d",
+        "keyframes": "0% { translate: 0 0; opacity: 1; }\n  50% { translate: 0 calc(var(--kf-gesture-d-dist, 25) * 1px); opacity: 1; }\n  100% { translate: 0 calc(var(--kf-gesture-d-dist, 25) * 1.8px); opacity: 0; }",
+        "description": "Gesture down (falling)",
+        "parameters": [
+          {
+            "variable": "--kf-gesture-d-dist",
+            "label": "Distancia",
+            "min": 5,
+            "max": 80,
+            "default": 25,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "wl94czcqw",
+        "name": "kf-inflate-rise",
+        "keyframes": "0% { scale: 1; translate: 0 0; }\n  50% { scale: var(--kf-inflate-scale, 1.3); translate: 0 calc(var(--kf-inflate-rise, 15) * -1px); }\n  100% { scale: 1; translate: 0 0; }",
+        "description": "Inflate and rise like a balloon",
+        "parameters": [
+          {
+            "variable": "--kf-inflate-scale",
+            "label": "Escala",
+            "min": 1.05,
+            "max": 2.5,
+            "default": 1.3,
+            "unit": "",
+            "step": 0.05
+          },
+          {
+            "variable": "--kf-inflate-rise",
+            "label": "Altura",
+            "min": 0,
+            "max": 50,
+            "default": 15,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "vgwhuir1i",
+        "name": "kf-pop-in",
+        "keyframes": "0% { scale: 0; opacity: 0; }\n  70% { scale: 1.15; opacity: 1; }\n  100% { scale: 1; opacity: 1; }",
+        "description": "Pop in with elastic overshoot"
+      },
+      {
+        "id": "dvcos81lm",
+        "name": "kf-pulse",
+        "keyframes": "0%, 100% { opacity: 1; }\n  50% { opacity: var(--kf-pulse-min, 0.6); }",
+        "description": "Subtle opacity throb (gentler than blink)",
+        "parameters": [
+          {
+            "variable": "--kf-pulse-min",
+            "label": "Opacidad mínima",
+            "min": 0,
+            "max": 0.9,
+            "default": 0.6,
+            "unit": "",
+            "step": 0.05
+          }
+        ]
+      },
+      {
+        "id": "o5qxhyesw",
+        "name": "kf-shake",
+        "keyframes": "0%, 100% { translate: 0 0; }\n  20% { translate: calc(var(--kf-shake-amp, 8) * -1px) 0; }\n  40% { translate: calc(var(--kf-shake-amp, 8) * 1px) 0; }\n  60% { translate: calc(var(--kf-shake-amp, 8) * -0.75px) 0; }\n  80% { translate: calc(var(--kf-shake-amp, 8) * 0.625px) 0; }",
+        "description": "Horizontal shaking vibration",
+        "parameters": [
+          {
+            "variable": "--kf-shake-amp",
+            "label": "Amplitud",
+            "min": 1,
+            "max": 30,
+            "default": 8,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "7k6upq2j1",
+        "name": "kf-tremble",
+        "keyframes": "0% { translate: 0 0; }\n  25% { translate: calc(var(--kf-tremble-amp, 3) * -1px) calc(var(--kf-tremble-amp, 3) * 0.667px); }\n  50% { translate: calc(var(--kf-tremble-amp, 3) * 1px) calc(var(--kf-tremble-amp, 3) * -0.667px); }\n  75% { translate: calc(var(--kf-tremble-amp, 3) * -0.667px) calc(var(--kf-tremble-amp, 3) * -1px); }\n  100% { translate: calc(var(--kf-tremble-amp, 3) * 0.667px) calc(var(--kf-tremble-amp, 3) * 1px); }",
+        "description": "Micro-vibration (fear, cold, electricity)",
+        "parameters": [
+          {
+            "variable": "--kf-tremble-amp",
+            "label": "Amplitud",
+            "min": 1,
+            "max": 15,
+            "default": 3,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "p67k42v8h",
+        "name": "kf-bounce",
+        "keyframes": "0%, 100% { translate: 0 0; scale: 1 1; }\n  30% { translate: 0 calc(var(--kf-bounce-h, 25) * -1px); scale: 1 1.08; }\n  50% { translate: 0 0; scale: 1 0.92; }\n  65% { translate: 0 calc(var(--kf-bounce-h, 25) * -0.4px); scale: 1 1.04; }\n  80% { translate: 0 0; scale: 1 0.97; }",
+        "description": "Elastic bouncing with squash/stretch",
+        "parameters": [
+          {
+            "variable": "--kf-bounce-h",
+            "label": "Altura del rebote",
+            "min": 5,
+            "max": 80,
+            "default": 25,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "9dcgocbkw",
+        "name": "kf-float",
+        "keyframes": "0%, 100% { translate: 0 0; }\n  50% { translate: 0 calc(var(--kf-float-h, 14) * -1px); }",
+        "description": "Gentle floating levitation",
+        "parameters": [
+          {
+            "variable": "--kf-float-h",
+            "label": "Altura de flotación",
+            "min": 2,
+            "max": 50,
+            "default": 14,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "l35n9umq6",
+        "name": "kf-nod-yes",
+        "keyframes": "0%, 100% { translate: 0 0; }\n  25% { translate: 0 calc(var(--kf-nod-yes-d, 8) * 1px); }\n  55% { translate: 0 calc(var(--kf-nod-yes-d, 8) * 1px); }\n  80% { translate: 0 0; }",
+        "description": "Vertical nod (affirmation)",
+        "parameters": [
+          {
+            "variable": "--kf-nod-yes-d",
+            "label": "Distancia",
+            "min": 2,
+            "max": 30,
+            "default": 8,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "8pu9ixmql",
+        "name": "kf-nod-no",
+        "keyframes": "0%, 100% { translate: 0 0; }\n  25% { translate: calc(var(--kf-nod-no-d, 8) * -1px) 0; }\n  75% { translate: calc(var(--kf-nod-no-d, 8) * 1px) 0; }",
+        "description": "Horizontal head shake (denial)",
+        "parameters": [
+          {
+            "variable": "--kf-nod-no-d",
+            "label": "Distancia",
+            "min": 2,
+            "max": 30,
+            "default": 8,
+            "unit": "px"
+          }
+        ]
+      },
+      {
+        "id": "rl3gtccxw",
+        "name": "kf-fade-in",
+        "keyframes": "0% { opacity: 0; }\n  100% { opacity: 1; }",
+        "description": "Simple fade in"
+      }
+    ],
+    "recording": {
+      "enabled": false
+    },
+    "paletteColors": [
+      "#ffffff",
+      "#000000",
+      "#da1010",
+      "#8ac51b",
+      "#86a8f9",
+      "#f5ed0a"
+    ],
+    "advancedConfigOpen": true,
+    "svgStyles": {
+      "f": {
+        "fill": "#000000",
+        "stroke": "none",
+        "strokeWidth": 0
+      },
+      "k": {
+        "fill": "#ffffff",
+        "stroke": "none",
+        "strokeWidth": 0
+      }
+    },
+    "libraryViewMode": "list",
+    "uiLang": "es-419"
+  },
+  "rows": [
+    {
+      "id": "R_SEQ_1787687672383",
+      "UTTERANCE": "Abro la app de delivery en mi teléfono",
+      "NLU": {
+        "utterance": "Abro la app de delivery en mi teléfono",
+        "lang": "es-419",
+        "metadata": {
+          "speech_act": "assertive",
+          "intent": "inform"
+        },
+        "frames": [
+          {
+            "id": "f_abrir",
+            "frame_name": "Opening",
+            "lexical_unit": "abrir",
+            "roles": {
+              "Agent": {
+                "type": "Agent",
+                "ref": "speaker",
+                "definiteness": "unspecified"
+              },
+              "Object": {
+                "type": "Patient",
+                "surface": "la app de delivery",
+                "lemma": "aplicación de delivery",
+                "definiteness": "definite"
+              },
+              "Location": {
+                "type": "Location",
+                "surface": "en mi teléfono",
+                "lemma": "teléfono",
+                "definiteness": "definite"
+              }
+            }
+          },
+          {
+            "id": "f_uso",
+            "frame_name": "Using",
+            "lexical_unit": "app",
+            "roles": {
+              "Instrument": {
+                "type": "Instrument",
+                "surface": "mi teléfono",
+                "lemma": "teléfono"
+              },
+              "Purpose": {
+                "type": "Other",
+                "surface": "delivery",
+                "lemma": "delivery"
+              }
+            }
+          }
+        ],
+        "nsm_explications": {
+          "abrir": "ALGUIEN (YO) HACER ALGO para que ALGO PODER VER dentro de ALGO. ALGUIEN (YO) QUERER esto ahora.",
+          "aplicación de delivery": "ALGO está en ALGO (TELÉFONO). ALGUIEN PODER HACER ALGO con ESTO para tener COSA de otro lugar. ESTO es ALGO DE TIPO bueno para ALGUIEN."
+        },
+        "pragmatics": {
+          "politeness": "neutral",
+          "formality": "neutral",
+          "expected_response": "acknowledgment",
+          "speaker_stance": "El hablante describe una acción cotidiana en curso de abrir una aplicación de pedidos a domicilio en su teléfono, probablemente como preparación para pedir comida u otros productos.",
+          "urgency": "low"
+        },
+        "logical_form": {
+          "event": "abrir aplicación de delivery en teléfono",
+          "modality": "ninguna",
+          "aspect": "progressive",
+          "tense": "present",
+          "negation": false
+        },
+        "visual_guidelines": {
+          "focus_actor": "persona adulta",
+          "action_core": "abrir aplicación",
+          "object_core": "teléfono móvil con ícono de aplicación de delivery",
+          "context": "uso cotidiano de teléfono para pedir a domicilio",
+          "temporal": "immediate",
+          "salience": {
+            "abrir": 0.9,
+            "teléfono": 0.8,
+            "aplicación de delivery": 0.7
+          }
+        },
+        "domain": "vida_cotidiana",
+        "schemaVersion": "1.1.0"
+      },
+      "elements": [
+        {
+          "id": "pictograma",
+          "concept": "Root",
+          "children": [
+            {
+              "id": "usuario",
+              "concept": "Agent"
+            },
+            {
+              "id": "brazo",
+              "concept": "Action"
+            },
+            {
+              "id": "mano",
+              "concept": "Action"
+            },
+            {
+              "id": "dedo",
+              "concept": "Action"
+            },
+            {
+              "id": "telefono",
+              "concept": "Object"
+            },
+            {
+              "id": "pantalla",
+              "concept": "Object",
+              "children": [
+                {
+                  "id": "icono_app",
+                  "concept": "Object"
+                }
+              ]
+            },
+            {
+              "id": "interior",
+              "concept": "Context",
+              "children": [
+                {
+                  "id": "sofa",
+                  "concept": "Context"
+                },
+                {
+                  "id": "mesa",
+                  "concept": "Context"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "prompt": "'usuario' está en primer plano a la izquierda con su 'brazo' extendido hacia la derecha. Su 'mano' sostiene el 'telefono' rectangular en posición frontal, mostrando la 'pantalla' azul o gris. El 'dedo' del usuario toca la pantalla donde se visualiza el 'icono_app' de delivery (bolsa o comida). El fondo muestra un 'interior' doméstico simplificado con 'sofa' y 'mesa' que contextualizan la escena.",
+      "status": "completed",
+      "nluStatus": "completed",
+      "visualStatus": "completed",
+      "bitmapStatus": "completed",
+      "nluDuration": 4555,
+      "visualDuration": 3.143,
+      "bitmapDuration": 11.828,
+      "nluLegacy": {
+        "replacedAt": "2026-11-05T22:31:38.162Z",
+        "reason": "failed NLU 1.1.0 contract",
+        "NLU": {
+          "utterance": "Abro la app de delivery en mi teléfono",
+          "lang": "es",
+          "domain": "alimentación",
+          "metadata": {
+            "speech_act": "Asserción de acción",
+            "intent": "Expresar la acción de abrir una aplicación de entrega de comida"
+          },
+          "frames": [
+            {
+              "frame_name": "Opening",
+              "frame_label": "Apertura",
+              "lexical_unit": "abro",
+              "roles": {
+                "Agent": {
+                  "type": "Agent",
+                  "surface": "Abro",
+                  "lemma": "abrir",
+                  "definiteness": "unspecified"
+                },
+                "Patient": {
+                  "type": "Patient",
+                  "surface": "la app de delivery",
+                  "lemma": "app",
+                  "definiteness": "definite",
+                  "ref": "aplicación"
+                },
+                "Location": {
+                  "type": "Location",
+                  "surface": "en mi teléfono",
+                  "lemma": "teléfono",
+                  "definiteness": "definite",
+                  "ref": "dispositivo"
+                }
+              }
+            }
+          ],
+          "nsm_explications": {
+            "abrir": "YO HAGO ALGO - ALGO PEQUEÑO ESTÁ AQUÍ EN MI MANO (TELÉFONO) - DESPUÉS DE ESTO YO PUEDO VER ALGO NUEVO EN LA PANTALLA",
+            "app": "ESTO ES UN TIPO DE COSA - HAY PALABRAS Y IMÁGENES EN EL TELÉFONO - ESTO EXISTE PORQUE ALGUIEN QUISO HACERLO",
+            "delivery": "ALGUIEN QUIERE COMIDA - ESTE ALGUIEN DICE ESTO A OTRO ALGUIEN - DESPUÉS EL OTRO ALGUIEN HACE ALGO - LA COMIDA VIENE AQUÍ A ESTE LUGAR"
+          },
+          "logical_form": {
+            "event": "HACER(YO, ABRIR(app_delivery))",
+            "modality": "actual"
+          },
+          "pragmatics": {
+            "politeness": "neutral",
+            "formality": "coloquial",
+            "expected_response": "Confirmación, pregunta sobre qué desea ordenar, o sugerencia de opciones disponibles"
+          },
+          "visual_guidelines": {
+            "focus_actor": "Figura de palo estilizada (el usuario) con brazo extendido hacia un objeto rectangular (teléfono) de color azul o gris",
+            "action_core": "Dedo tocando pantalla o mano sosteniendo dispositivo en posición de activación",
+            "object_core": "Teléfono rectangular con pantalla que muestra icono de app o bolsa de compra/comida",
+            "context": "Entorno doméstico simplificado (sofá, mesa) o contexto neutro de interiores",
+            "temporal": "Presente, momento de acción inmediata (ahora)"
+          }
+        }
+      }
+    }
+  ]
+}

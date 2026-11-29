@@ -188,9 +188,13 @@ const SearchComponent: React.FC<{
   }, [rows, searchValue]);
 
   const showSuggestions = isFocused && searchValue.length > 0;
+  // Only an exact match blocks creation: 'persona' must be creatable even when
+  // 'Capa 1: Persona (…)' already contains it.
+  const query = searchValue.trim().toLowerCase();
+  const canCreate = query.length > 0 && !rows.some(r => r.UTTERANCE.trim().toLowerCase() === query);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && searchValue.trim().length > 0 && suggestions.length === 0) {
+    if (e.key === 'Enter' && canCreate) {
       e.preventDefault();
       onAddNewRow(searchValue);
     }
@@ -212,17 +216,7 @@ const SearchComponent: React.FC<{
       </div>
       {showSuggestions && (
         <div className="absolute top-full mt-2 w-full bg-white border border-slate-200 shadow-xl z-50 max-h-80 overflow-y-auto animate-in fade-in duration-100">
-          {suggestions.length > 0 ? (
-            suggestions.map(row => (
-              <div
-                key={row.id}
-                className="p-3 text-sm text-slate-600 hover:bg-slate-50 cursor-pointer"
-                onMouseDown={() => onSearchChange(row.UTTERANCE)}
-              >
-                {sentenceCase(row.UTTERANCE)}
-              </div>
-            ))
-          ) : (
+          {canCreate && (
             <div
               className="p-4 text-sm text-violet-700 bg-violet-50 hover:bg-violet-100 cursor-pointer flex items-center gap-3 font-medium"
               onMouseDown={() => onAddNewRow(searchValue)}
@@ -231,6 +225,15 @@ const SearchComponent: React.FC<{
               {t('search.createNew', { query: searchValue })}
             </div>
           )}
+          {suggestions.map(row => (
+            <div
+              key={row.id}
+              className="p-3 text-sm text-slate-600 hover:bg-slate-50 cursor-pointer"
+              onMouseDown={() => onSearchChange(row.UTTERANCE)}
+            >
+              {sentenceCase(row.UTTERANCE)}
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -303,17 +306,25 @@ interface AppProps {
   authUser?: { email: string; user_metadata?: { full_name?: string; avatar_url?: string } } | null;
 }
 
-// Example libraries renamed on 2026-11-07 (flat names, `.en` suffix for en-GB).
-// Copies made before keep the old filename in meta.sourceTemplate.
+// Example libraries were renamed on 2026-11-07 (dated names -> slugs) and
+// split into es/ and en/ folders on 2026-11-22 (`x.en.json` -> `en/x.json`).
+// Copies made before keep the old filename in meta.sourceTemplate, and hidden
+// template lists keep old filenames too; resolveTemplateFilename maps them.
 const RENAMED_TEMPLATES: Record<string, string> = {
-  'concreta_graph_2026-10-22.json': 'concreta.json',
-  'escena_descriptiva_graph_2026-08-26.json': 'escena-descriptiva.json',
-  'q___blake_graph_2026-08-11.json': 'blake.json',
-  'tablero_graph_2026-08-13.json': 'tablero.json',
-  'idiomatic.json': 'idiomatic.en.json',
-  'kitchen.json': 'kitchen.en.json',
-  'picmil.json': 'pictos-senaletica.json',
+  'concreta_graph_2026-10-22.json': 'es/concreta.json',
+  'escena_descriptiva_graph_2026-08-26.json': 'es/escena-descriptiva.json',
+  'q___blake_graph_2026-08-11.json': 'es/blake.json',
+  'tablero_graph_2026-08-13.json': 'es/tablero.json',
+  'idiomatic.json': 'en/idiomatic.json',
+  'kitchen.json': 'en/kitchen.json',
+  'picmil.json': 'es/pictos-senaletica.json',
 };
+
+function resolveTemplateFilename(filename: string): string {
+  if (filename.includes('/')) return filename;
+  if (RENAMED_TEMPLATES[filename]) return RENAMED_TEMPLATES[filename];
+  return filename.endsWith('.en.json') ? `en/${filename.slice(0, -'.en.json'.length)}.json` : `es/${filename}`;
+}
 
 const App: React.FC<AppProps> = ({ authUser }) => {
   const { t, lang, setLang } = useTranslation();
@@ -691,7 +702,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         } catch { /* sin red — no hay recuperación posible */ }
       }
 
-      const sourceTemplate = (meta.sourceTemplate && (RENAMED_TEMPLATES[meta.sourceTemplate] ?? meta.sourceTemplate))
+      const sourceTemplate = (meta.sourceTemplate && resolveTemplateFilename(meta.sourceTemplate))
         || templates?.find(t => t.name === meta.name)?.filename;
       if (!sourceTemplate) return;
       // Etiquetar para que futuras aperturas no dependan del match por nombre
@@ -1001,7 +1012,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
   // be hidden. Persisted in localStorage; restorable from the home footer.
   const HIDDEN_TEMPLATES_KEY = 'pictonet_hidden_templates';
   const [hiddenTemplates, setHiddenTemplates] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(HIDDEN_TEMPLATES_KEY) || '[]'); } catch { return []; }
+    try { return (JSON.parse(localStorage.getItem(HIDDEN_TEMPLATES_KEY) || '[]') as string[]).map(resolveTemplateFilename); } catch { return []; }
   });
   const hideTemplate = useCallback((filename: string) => {
     setHiddenTemplates(prev => {
@@ -2464,15 +2475,22 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     return null;
   };
 
+  // Sort key frozen at the text a row had when first seen: editing an utterance
+  // must not move the row under the cursor. It re-sorts on the next load.
+  const sortKeysRef = useRef(new Map<string, string>());
   const filteredRows = useMemo(() => {
-    // First filter by search
+    const keys = sortKeysRef.current;
+    for (const r of rows) if (!keys.has(r.id)) keys.set(r.id, r.UTTERANCE);
+
+    // Filter by search; matching the frozen key too keeps a row visible while
+    // an edit stops its text matching.
     let filtered = rows;
     if (searchValue) {
       const lowSearch = searchValue.toLowerCase();
-      filtered = rows.filter(r => r.UTTERANCE.toLowerCase().includes(lowSearch));
+      filtered = rows.filter(r => r.UTTERANCE.toLowerCase().includes(lowSearch) || keys.get(r.id)!.toLowerCase().includes(lowSearch));
     }
 
-    return [...filtered].sort((a, b) => a.UTTERANCE.localeCompare(b.UTTERANCE));
+    return [...filtered].sort((a, b) => keys.get(a.id)!.localeCompare(keys.get(b.id)!));
   }, [rows, searchValue]);
 
   const focusedRowData = useMemo(() => {

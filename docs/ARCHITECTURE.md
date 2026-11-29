@@ -419,7 +419,7 @@ flowchart LR
     GD --> BK
 ```
 
-Las librerías de ejemplo (`public/libraries/`) son graph dumps planos con sufijo `.en.json` para inglés; `index.json` y `thumbs/` salen de `npm run generate-index`. Al cargar una fila, `sanitizeRow` aplica en silencio la reparación segura del NLU (`_shared/nluMigration.js`) y guarda los originales en `row.nluMigration`.
+Las librerías de ejemplo (`public/libraries/`) son graph dumps en una carpeta por idioma (`es/`, `en/`); `index.json` y `thumbs/` salen de `npm run generate-index`. Al cargar una fila, `sanitizeRow` aplica en silencio la reparación segura del NLU (`_shared/nluMigration.js`) y guarda los originales en `row.nluMigration`.
 
 ## 8. Servidor: funciones, autenticación y cuota
 

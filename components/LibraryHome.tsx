@@ -238,7 +238,7 @@ function TemplateCard({ tmpl, onOpen, onHide }: { tmpl: LibraryMetadata; onOpen:
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const slug = tmpl.filename.replace(/(_graph.*)?\.json$/, '');
+  const slug = tmpl.filename.replace(/\.json$/, '').replace('/', '_'); // 'es/tablero.json' -> 'es_tablero'
   const images: ThumbnailImage[] = [0, 1, 2].map(i => ({
     src: `/libraries/thumbs/${slug}_${i}.jpg`,
     srcSet: `/libraries/thumbs-opt/${slug}_${i}.webp`,

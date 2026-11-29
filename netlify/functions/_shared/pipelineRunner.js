@@ -90,14 +90,14 @@ export function callTextModel(params, options) {
 async function runTextPhase(request, toolName, accept, callOptions) {
   let lastResponse = null;
   try {
-    const { result, response } = await runWithContractRepair({
+    const { result, response, acceptedRequest } = await runWithContractRepair({
       request, toolName,
       callModel: async (_model, req) => (lastResponse = await callTextModel(req, callOptions)),
       extractTool: (res) => extractToolUse(res.content, toolName),
       accept,
       maxRepairs: callOptions?.repair === false ? 0 : undefined,
     });
-    return { result, response };
+    return { result, response, acceptedRequest };
   } catch (error) {
     throw Object.assign(error, { usage: lastResponse?.usage ?? null, actualModel: lastResponse?.model ?? null,
       provider: getModelProvider(request.model), attempts: lastResponse?.meta?.attempts ?? 1 });
@@ -113,9 +113,9 @@ async function runTextPhase(request, toolName, accept, callOptions) {
 export async function runPhase1(utterance, config, onExecution, callOptions) {
   const request = buildNluRequest(utterance, config);
   if (!modelSupportsPhase(request.model, 1)) throw new Error(`Disallowed comprenderModel: ${request.model}`);
-  const { result, response } = await runTextPhase(request, 'analyze_utterance',
+  const { result, response, acceptedRequest } = await runTextPhase(request, 'analyze_utterance',
     (input) => acceptNlu(input, utterance), callOptions);
-  if (onExecution) onExecution(await createPhaseExecution(1, request, result, response));
+  if (onExecution) onExecution(await createPhaseExecution(1, acceptedRequest, result, response));
   return result;
 }
 
@@ -124,9 +124,9 @@ export async function runPhase1(utterance, config, onExecution, callOptions) {
 export async function runPhase2(nluData, config, onExecution, callOptions) {
   const request = buildCompositionRequest(nluData, config);
   if (!modelSupportsPhase(request.model, 2)) throw new Error(`Disallowed componerModel: ${request.model}`);
-  const { result, response } = await runTextPhase(request, 'compose_pictogram',
+  const { result, response, acceptedRequest } = await runTextPhase(request, 'compose_pictogram',
     (input) => acceptComposition(input, nluData.lang), callOptions);
-  if (onExecution) onExecution(await createPhaseExecution(2, request, result, response));
+  if (onExecution) onExecution(await createPhaseExecution(2, acceptedRequest, result, response));
   return result;
 }
 

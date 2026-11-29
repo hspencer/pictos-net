@@ -10,7 +10,7 @@ import { ModelUnavailableError } from '../netlify/functions/_shared/modelCatalog
 type T = (key: string, vars?: Record<string, any>) => string;
 
 // Finish or block reasons that mean the provider's safety filter stopped the image.
-const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/;
+const SAFETY_REASONS = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION|moderation_blocked/;
 
 export function describeError(err: unknown, t: T): string {
   const e = err as any;
@@ -30,7 +30,8 @@ export function describeError(err: unknown, t: T): string {
   if (err instanceof ExternalProviderQuotaError) return t('messages.errorProviderQuota', { provider: e.provider, ref });
   if (err instanceof ProviderRequestError) {
     if (e.failureSource === 'no_image') {
-      const reason = /finishReason=([A-Z_]+)/.exec(e.message)?.[1] ?? /blockReason=([A-Z_]+)/.exec(e.message)?.[1] ?? 'none';
+      const reason = /finishReason=([A-Z_]+)/.exec(e.message)?.[1] ?? /blockReason=([A-Z_]+)/.exec(e.message)?.[1]
+        ?? /: (moderation_blocked)/.exec(e.message)?.[1] ?? 'none';
       const blocked = SAFETY_REASONS.test(e.message);
       return t(blocked ? 'messages.errorNoImageBlocked' : 'messages.errorNoImage', { reason, ref });
     }

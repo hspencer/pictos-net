@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Generate libraries index from public/libraries/*.json
+ * Generate libraries index from public/libraries/{es,en}/*.json
  * This script creates an index.json file listing all available libraries with their metadata.
  *
  * Thumbnails are written as proper JPEG regardless of source format. Gemini generates PNG
@@ -19,6 +19,10 @@ const LIBRARIES_DIR = path.join(__dirname, '..', 'public', 'libraries');
 const THUMBS_DIR = path.join(LIBRARIES_DIR, 'thumbs');
 const INDEX_FILE = path.join(LIBRARIES_DIR, 'index.json');
 const THUMBS_PER_LIBRARY = 3;
+const LANG_DIRS = ['es', 'en'];
+
+// 'es/tablero.json' -> 'es_tablero' (thumbs stay flat). Mirrored in LibraryHome.tsx.
+const thumbSlug = filename => filename.replace(/\.json$/, '').replace('/', '_');
 
 /**
  * Write a bitmap data URL to disk as a proper JPEG file.
@@ -39,7 +43,7 @@ async function writeThumbnailJpeg(dataUrl, outPath) {
 }
 
 async function generateThumbs(filename, data) {
-  const slug = filename.replace(/(_graph.*)?\.json$/, '');
+  const slug = thumbSlug(filename);
   const srcMtime = fs.statSync(path.join(LIBRARIES_DIR, filename)).mtimeMs;
   const existing = Array.from({ length: THUMBS_PER_LIBRARY }, (_, i) =>
     path.join(THUMBS_DIR, `${slug}_${i}.jpg`)
@@ -67,8 +71,10 @@ async function generateThumbs(filename, data) {
 
 async function generateIndex() {
   try {
-    const files = fs.readdirSync(LIBRARIES_DIR)
-      .filter(file => file.endsWith('.json') && file !== 'index.json');
+    const files = LANG_DIRS.flatMap(dir =>
+      fs.readdirSync(path.join(LIBRARIES_DIR, dir))
+        .filter(file => file.endsWith('.json'))
+        .map(file => `${dir}/${file}`));
 
     console.log(`Found ${files.length} libraries`);
 
@@ -82,7 +88,7 @@ async function generateIndex() {
 
         const metadata = {
           filename,
-          name: data.config?.name || data.config?.author || filename.replace('.json', ''),
+          name: data.config?.name || data.config?.author || path.basename(filename, '.json'),
           location: data.config?.geoContext?.region || 'Unknown',
           language: data.config?.lang || 'es',
           items: data.rows?.length || 0,

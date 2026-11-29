@@ -462,8 +462,8 @@ rule LoadCommunityTemplate {
         app.active_library = library
 
     @guidance
-        -- Templates are the example libraries in /public/libraries/ (flat,
-        -- one kebab-case slug each, ".en.json" for en-GB; MediaFranca, CC0),
+        -- Templates are the example libraries in /public/libraries/ (es/ and
+        -- en/ folders, one kebab-case slug each; MediaFranca, CC0),
         -- listed by index.json in a separate "De la comunidad" section. Only
         -- examples in the UI language are shown. They are not pre-created
         -- libraries; each load creates a new, fully mutable library named

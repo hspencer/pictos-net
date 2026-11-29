@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { composeGeminiImagePrompt, composeRecraftPrompt, plainComposition } from './imagePrompts.js';
+import { composeGeminiImagePrompt, composeRecraftPrompt, composeQuiverRequest, plainComposition } from './imagePrompts.js';
 
 const elements = [{ id: 'persona_que_pregunta', children: [{ id: 'signo-pregunta' }] }, { id: 'mamá' }];
 const prompt = "'persona_que_pregunta' mira hacia 'mamá', a la derecha.";
@@ -19,4 +19,22 @@ test('Recraft prompt follows the NLU language and keeps its 10000-character cont
   assert.match(composeRecraftPrompt([], 'x', 'Hi', { lang: 'en-GB' }, {}), /^AAC Pictogram: "Hi"/);
   assert.match(composeRecraftPrompt([], 'x', 'Hola', null, { lang: 'es-419' }), /^Pictograma AAC/);
   assert.throws(() => composeRecraftPrompt([], 'x'.repeat(10000), 'test', null, {}), /10000/);
+});
+
+
+test('all image providers retain the full semantic analysis and use context without assuming a board or display size', () => {
+  const nlu = { lang: 'es-419', metadata: { intent: 'request' }, frames: [{ roles: { Agent: 'persona' } }], pragmatics: { urgency: 'high' }, visual_guidelines: { temporal: 'immediate' } };
+  const config = { domainContext: 'Señalética de estación para lectura a distancia', geoContext: { region: 'Chile' }, visualStylePrompt: 'Siluetas negras.' };
+  const quiver = composeQuiverRequest(elements, prompt, 'Necesito ayuda', nlu, config);
+  for (const full of [composeGeminiImagePrompt(elements, prompt, 'Necesito ayuda', nlu, config), composeRecraftPrompt(elements, prompt, 'Necesito ayuda', nlu, config), quiver.prompt]) {
+    assert.ok(full.includes(JSON.stringify(nlu)));
+    assert.ok(full.includes(config.domainContext));
+    assert.match(full, /Chile/);
+    assert.match(full, /persona que pregunta mira hacia mamá/);
+    assert.doesNotMatch(full, /communication-board|96 px/);
+  }
+  assert.doesNotMatch(quiver.instructions, /communication-board|96 px|Filled shapes/);
+  assert.match(quiver.instructions, /512x512/);
+  assert.match(quiver.instructions, /Siluetas negras/);
+  assert.throws(() => composeRecraftPrompt([], '', 'test', { note: 'x'.repeat(10000) }, config), /10000/);
 });

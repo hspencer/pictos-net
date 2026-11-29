@@ -28,6 +28,7 @@ for (const lang of ['es-419', 'en-GB']) {
       [Object.assign(new Error('PROVIDER-TEXT'), { kind: 'no_tool' }), 'messages.errorContractInvalid'],
       [new ExternalProviderQuotaError('gemini', 'gemini-3-pro-image', 'ref-q'), 'messages.errorProviderQuota'],
       [new ProviderRequestError('Gemini returned no image (finishReason=IMAGE_SAFETY)', 'gemini', null, 'job-1', true, null, 1, 'no_image'), 'messages.errorNoImageBlocked'],
+      [new ProviderRequestError('OpenAI 400: moderation_blocked', 'openai', 400, 'req-1', false, null, 1, 'no_image'), 'messages.errorNoImageBlocked'],
       [new ProviderRequestError('Gemini returned no image (finishReason=STOP)', 'gemini', null, 'job-2', true, null, 1, 'no_image'), 'messages.errorNoImage'],
       [new ProviderRequestError('PROVIDER-TEXT', 'anthropic', 402, 'ref-b', false, null, 1, 'external_provider_billing'), 'messages.errorProviderBilling'],
       [new ProviderRequestError('PROVIDER-TEXT', 'openai', 500, 'ref-p', true), 'messages.errorProvider'],

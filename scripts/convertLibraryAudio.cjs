@@ -4,7 +4,7 @@
  * trimming leading silence. Uses ffmpeg (must be in PATH).
  *
  * Usage:
- *   node scripts/convertLibraryAudio.cjs public/libraries/tablero.json
+ *   node scripts/convertLibraryAudio.cjs public/libraries/es/tablero.json
  */
 
 const { execSync } = require('child_process');
