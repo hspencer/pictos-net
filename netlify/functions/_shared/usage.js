@@ -253,17 +253,21 @@ export async function getRangeSummary({ from, to, email = null }) {
   const byHour = Array(24).fill(0);
   const byWeekday = Array(7).fill(0);
 
-  for (const date of dates) {
-    byDate[date] = { calls: 0, units: 0 };
-    const blobs = await listAll(store, `audit/${date}/`);
-    for (const blob of blobs) {
-      let record;
-      try {
-        record = await store.get(blob.key, { type: 'json' });
-      } catch {
-        continue;
-      }
-      if (!record) continue;
+  // One sequential get per record timed the function out on 30-day ranges;
+  // list all days at once and read records in parallel chunks.
+  const listed = await Promise.all(dates.map(date => listAll(store, `audit/${date}/`)));
+  const keys = listed.flat().map(b => b.key);
+  const records = [];
+  for (let i = 0; i < keys.length; i += 250) {
+    records.push(...await Promise.all(keys.slice(i, i + 250).map(key =>
+      store.get(key, { type: 'json' }).then(r => r && { date: key.split('/')[1], r }, () => null))));
+  }
+  for (const date of dates) byDate[date] = { calls: 0, units: 0 };
+
+  for (const entry of records) {
+    if (!entry) continue;
+    const { date, r: record } = entry;
+    {
 
       const { ts, email: recEmail, phase, model, units_charged = 0, ms = 0, ok } = record;
       if (email && recEmail !== email) continue;

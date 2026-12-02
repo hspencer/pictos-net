@@ -6,8 +6,8 @@
  * puro, sin librerías.
  *
  * Lee api-usage-report (protegido con Bearer ADMIN_API_KEY) de ambos
- * despliegues con UNA sola llamada por dominio (rango from/to agregado
- * en el servidor) y consolida los datos por día, por usuario y por modelo.
+ * despliegues con una llamada por día (los días cerrados quedan en caché
+ * de localStorage) y consolida los datos por día, por usuario y por modelo.
  */
 
 const DOMAINS = [window.location.origin];
@@ -43,6 +43,32 @@ async function fetchReport(domain, from, to, key) {
   return res.json();
 }
 
+/**
+ * Resumen de un día, con caché en localStorage. Los registros de auditoría
+ * se escriben con la fecha UTC de su propio instante y nunca se reescriben,
+ * así que un día cerrado no cambia: se pide una sola vez. Ayer y hoy se piden
+ * siempre (ayer por la consistencia eventual de Blobs justo tras medianoche).
+ */
+const DAY_CACHE = 'pictonet_admin_day_v1';
+async function fetchDay(domain, date, key) {
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const cacheKey = `${DAY_CACHE}:${new URL(domain).hostname}:${date}`;
+  const cached = localStorage.getItem(cacheKey);
+  if (cached) return JSON.parse(cached);
+  const data = await fetchReport(domain, date, date, key);
+  if (date < yesterday) localStorage.setItem(cacheKey, JSON.stringify(data));
+  return data;
+}
+
+/** Días de un dominio en tandas de 10, para no disparar 180 funciones a la vez. */
+async function fetchDays(domain, dates, key) {
+  const out = [];
+  for (let i = 0; i < dates.length; i += 10) {
+    out.push(...await Promise.all(dates.slice(i, i + 10).map(d => fetchDay(domain, d, key))));
+  }
+  return out;
+}
+
 function emptyHeatmap() {
   return Array.from({ length: 7 }, () => Array(24).fill(0));
 }
@@ -54,15 +80,14 @@ function emptyHeatmap() {
  */
 async function loadData(days, key) {
   const dates = lastDays(days);
-  const from = dates[0];
-  const to = dates[dates.length - 1];
 
-  const results = await Promise.all(DOMAINS.map(domain =>
-    fetchReport(domain, from, to, key).then(
-      data => ({ domain, data }),
-      err => { if (err.message === '401') throw err; return { domain, data: null, failed: true }; }
+  // Una respuesta por día; el bucle de abajo ya suma respuestas sueltas.
+  const results = (await Promise.all(DOMAINS.map(domain =>
+    fetchDays(domain, dates, key).then(
+      days => days.map(data => ({ domain, data })),
+      err => { if (err.message === '401') throw err; return [{ domain, data: null, failed: true }]; }
     )
-  ));
+  ))).flat();
 
   const daily = {};        // date -> { hostname -> units }
   const users = {};        // email -> { calls, units, maxDayUnits, phases, domains, errors }
@@ -87,9 +112,7 @@ async function loadData(days, key) {
       };
       agg.calls += u.calls;
       agg.units += u.units;
-      // maxDayUnits ya no viene por día del servidor (el rango se agrega de
-      // una vez); usamos units de este dominio en el rango como aproximación
-      // del peor caso — sigue sirviendo para la barra de "consumo" relativa.
+      // Cada respuesta es un día, así que esto es el máximo diario real.
       agg.maxDayUnits = Math.max(agg.maxDayUnits, u.units);
       agg.errors += u.errors || 0;
       agg.domains.add(host);
