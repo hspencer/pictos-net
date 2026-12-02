@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/hspencer/pictos-net/main/docs/assets/pictos-mark.svg" width="100" alt="PICTOS mark">
+</p>
+
 # Pictogram Composition Schema · 0.1.0
 
 Canonical development lives inside `hspencer/pictos-net`, at
@@ -69,7 +73,26 @@ configuration as if it had generated historical data.
 
 ## Publication and license
 
-This package is intentionally `private: true` and `UNLICENSED` pending an explicit
-license and publication decision. No rights over its code or documentation are
-assumed from the NLU product. Product licensing will not grant rights over any
-corpus, communicative utterance, participant information or image.
+Published under [CC BY 4.0](LICENSE). The npm package stays `private: true`: the
+schema is distributed through this repository and its `$id` URL. The license does
+not grant rights over any corpus, communicative utterance, participant information
+or image.
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
+  <p>
+    <a href="https://github.com/hspencer/pictos-net">PICTOS</a> ·
+    <a href="https://github.com/mediafranca/pictos-index">PICTOS Index</a> ·
+    <a href="https://github.com/mediafranca/pictos-nlu-schema">NLU Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-composition-schema">Composition Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-svg-schema">SVG Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-api-schema">API Schema</a>
+  </p>
+  <p>Six repositories, one <a href="https://mediafranca.net/">MediaFranca</a> initiative.</p>
+  <p>
+    <a href="https://github.com/mediafranca/pictos-composition-schema/tags"><img src="https://img.shields.io/github/v/tag/mediafranca/pictos-composition-schema" alt="Version"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY%204.0-lightgrey" alt="License"></a>
+    <a href="https://github.com/mediafranca/pictos-composition-schema/issues"><img src="https://img.shields.io/github/issues/mediafranca/pictos-composition-schema" alt="Open issues"></a>
+    <a href="https://github.com/mediafranca/pictos-composition-schema/commits/main"><img src="https://img.shields.io/github/last-commit/mediafranca/pictos-composition-schema" alt="Last commit"></a>
+  </p>
+</div>

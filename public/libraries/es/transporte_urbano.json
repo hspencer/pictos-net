@@ -7,7 +7,7 @@
     "lang": "es-419",
     "name": "Transporte Urbano",
     "credits": "MediaFranca",
-    "license": "CC BY 4.0",
+    "license": "cc-by-sa",
     "visualStylePrompt": "Estilo de pictograma vectorial de señalética de transporte masivo (wayfinding), inspirado en la tradición modernista de Massimo Vignelli y AIGA DOT. Siluetas macizas, contundentes y de lectura instantánea a distancia o en movimiento. Geometría modular rigurosa con proporciones humanas estandarizadas, cabezas en \"squircle\" y extremidades de trazo uniforme con remates semicirculares. Monocromático en negro puro sobre fondo blanco, utilizando únicamente espacio negativo limpio para separar planos (como pasamanos, tarjetas o puertas). Perspectiva ortogonal estricta, sin líneas delgadas que desaparezcan a baja escala, sin marcos ni tipografía.",
     "geoContext": {
       "lat": "-33.0245",

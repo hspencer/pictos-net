@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/hspencer/pictos-net/main/docs/assets/pictos-mark.svg" width="100" alt="PICTOS mark">
+</p>
+
 # PICTOS NLU Schema · 1.1.0
 
 **PICTOS NLU Schema** defines a structured contract between the UNDERSTAND phase (natural language understanding) and the COMPOSE phase (pictogram composition) within the [PICTOS](https://pictos.net) ecosystem.
@@ -79,11 +83,10 @@ silently migrated as part of these validator changes.
 
 ### Licensing and publication status
 
-The existing `LICENSE` is CC BY-SA 4.0; package metadata now reflects that actual
-file rather than the previously contradictory CC BY label. No historical license
-text was changed. Rights for new executable validator code and the publication
-license policy still require explicit review before release. Schema licensing
-never supplies rights over utterances, participants, images or training data.
+Since 2 December 2026 this product is published under CC BY 4.0, like the other
+PICTOS schemas. Copies obtained before that date keep the CC BY-SA 4.0 terms they
+were distributed under. Schema licensing never supplies rights over utterances,
+participants, images or training data.
 
 ## Purpose
 
@@ -184,9 +187,27 @@ Future minor versions will retain structural compatibility; major revisions may 
 
 ## Licence
 
-The historical schema's [LICENSE](LICENSE) is **CC BY-SA 4.0** (attribution and
-share alike), not the CC BY 4.0 previously stated here. This correction follows
-the existing license file; it does not relicense historical work. See the
-publication and executable-code licensing caveat above.
+[CC BY 4.0](LICENSE) since 2 December 2026. Copies obtained before that date keep
+CC BY-SA 4.0.
 
 Author: **[Herbert Spencer González](https://herbertspencer.net)**.
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
+  <p>
+    <a href="https://github.com/hspencer/pictos-net">PICTOS</a> ·
+    <a href="https://github.com/mediafranca/pictos-index">PICTOS Index</a> ·
+    <a href="https://github.com/mediafranca/pictos-nlu-schema">NLU Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-composition-schema">Composition Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-svg-schema">SVG Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-api-schema">API Schema</a>
+  </p>
+  <p>Six repositories, one <a href="https://mediafranca.net/">MediaFranca</a> initiative.</p>
+  <p>
+    <a href="https://github.com/mediafranca/pictos-nlu-schema/actions/workflows/validate.yml"><img src="https://github.com/mediafranca/pictos-nlu-schema/actions/workflows/validate.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/mediafranca/pictos-nlu-schema/tags"><img src="https://img.shields.io/github/v/tag/mediafranca/pictos-nlu-schema" alt="Version"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY%204.0-lightgrey" alt="License"></a>
+    <a href="https://github.com/mediafranca/pictos-nlu-schema/issues"><img src="https://img.shields.io/github/issues/mediafranca/pictos-nlu-schema" alt="Open issues"></a>
+    <a href="https://github.com/mediafranca/pictos-nlu-schema/commits/main"><img src="https://img.shields.io/github/last-commit/mediafranca/pictos-nlu-schema" alt="Last commit"></a>
+  </p>
+</div>

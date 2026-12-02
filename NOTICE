@@ -1,0 +1,31 @@
+PICTOS
+Generative pictograms for Augmentative and Alternative Communication (AAC).
+
+Copyright 2025-2026 Herbert Spencer González
+Project: https://github.com/hspencer/pictos-net
+Published as part of the MediaFranca initiative <https://mediafranca.net/>
+Software license: Apache License 2.0 (LICENSE)
+
+This repository holds several kinds of work under different terms:
+
+- Source code: Apache License 2.0.
+- Schemas in schemas/ (pictos-nlu-schema, pictos-composition-schema,
+  pictos-svg-schema, pictos-api-schema): Creative Commons Attribution 4.0
+  International (CC BY 4.0). Each product carries its own LICENSE. Copies of
+  pictos-nlu-schema obtained before 2 December 2026 keep the CC BY-SA 4.0
+  terms they were distributed under.
+- Research documentation (docs/, research/, specs/): CC BY 4.0, unless a file
+  says otherwise. It is part of doctoral research at Auckland University of
+  Technology (AUT).
+- Example libraries in public/libraries/: MediaFranca, Creative Commons
+  Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). Adaptations must
+  credit MediaFranca and be shared under the same terms.
+- Pictograms people generate with pictos.net belong to them. They choose a
+  license when they create a library; that license travels in the library
+  metadata. PICTOS claims no copyright over them.
+
+Third-party works keep their own notices and licenses. Dependency licenses are
+available in their distributed packages and lockfile metadata. Image and text
+models used by the pipeline are subject to their providers' terms.
+
+Spanish notice: NOTICE.es

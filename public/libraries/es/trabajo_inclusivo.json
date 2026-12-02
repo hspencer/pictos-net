@@ -7,7 +7,7 @@
     "lang": "es-419",
     "name": "Trabajo inclusivo",
     "credits": "MediaFranca",
-    "license": "CC BY 4.0",
+    "license": "cc-by-sa",
     "visualStylePrompt": "Estilo de pictograma vectorial industrial y ergonómico, basado en la señalética técnica internacional ISO 7010 pero suavizado para accesibilidad cognitiva. Siluetas sólidas de alto contraste combinadas con cortes precisos en espacio negativo para diferenciar herramientas y equipos de protección personal. Geometría estricta con ángulos de 45 y 90 grados, cabezas en \"squircle\" y brazos con remates redondeados consistentes. Paleta funcional y directa: negro grafito sólido para figuras y maquinaria, con un acento plano en amarillo ocre o azul cobalto para elementos de seguridad y acción, sobre fondo blanco puro. Vista ortogonal plana 2D, sin detalles mecánicos innecesarios, sin perspectiva cónica y sin texto.",
     "geoContext": {
       "lat": "-33.0245",

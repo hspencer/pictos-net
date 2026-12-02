@@ -1,15 +1,12 @@
-**For English Speakers**
-
-This document is in Spanish. For a complete English version, please see [the English README](./README_en.md).
-
+<p align="center">
+  <img src="docs/assets/pictos-mark.svg" width="100" alt="Isotipo de PICTOS">
+</p>
 
 # [PICTOS](https://pictos.net)
 
-**Pictogramas generativos para la Comunicación Aumentativa y Alternativa (CAA)**
+*Español · [English](README_en.md)*
 
-* [![Netlify Status](https://api.netlify.com/api/v1/badges/24f068d3-f368-4526-a503-2f09af1def0b/deploy-status)](https://app.netlify.com/projects/pictos/deploys)
-* ![version](https://img.shields.io/badge/version-2.9.1-violet)
-* ![opensource](https://img.shields.io/badge/opensource--always-available-blue)
+**Pictogramas generativos para la Comunicación Aumentativa y Alternativa (CAA)**
 
 PICTOS transforma intenciones comunicativas expresadas en lenguaje natural en pictogramas mediante un pipeline de razonamiento semántico. Es parte de la investigación doctoral de [Herbert Spencer](https://herbertspencer.net/cc) en diseño para la Comunicación Aumentativa y Alternativa.
 
@@ -177,7 +174,7 @@ Los contratos entre fases son cuatro productos independientes. **Se desarrollan 
 
 | Producto | Contrato | Versión vigente | Repositorio de referencia | Licencia |
 |---|---|---|---|---|
-| `pictos-nlu-schema` | COMPRENDER: análisis NLU basado en NSM y FrameNet | 1.1.0 | [mediafranca/pictos-nlu-schema](https://github.com/mediafranca/pictos-nlu-schema) | CC BY-SA 4.0 |
+| `pictos-nlu-schema` | COMPRENDER: análisis NLU basado en NSM y FrameNet | 1.1.0 | [mediafranca/pictos-nlu-schema](https://github.com/mediafranca/pictos-nlu-schema) | CC BY 4.0 |
 | `pictos-composition-schema` | COMPONER: composición visual independiente del proveedor de imagen | 0.1.0 | [mediafranca/pictos-composition-schema](https://github.com/mediafranca/pictos-composition-schema) | CC BY 4.0 |
 | `pictos-svg-schema` | ESTRUCTURAR: SVG semántico y autocontenido con metadatos de accesibilidad | 2.0.0-draft.1 | [mediafranca/pictos-svg-schema](https://github.com/mediafranca/pictos-svg-schema) | CC BY 4.0 |
 | `pictos-api-schema` | API de máquina v1: `comprender` y `componer` | 1.1.0 | [mediafranca/pictos-api-schema](https://github.com/mediafranca/pictos-api-schema) | CC BY 4.0 |
@@ -214,8 +211,8 @@ El espejo recibe la instantánea del commit actual que produce `scripts/export-s
 
 | Repositorio | Descripción |
 |---|---|
-| [PictoNet](https://github.com/mediafranca/PictoNet) | Modelo de lenguaje para escribir pictogramas vectoriales (SVG). En pausa mientras se reúnen ejemplos: las librerías de PICTOS están pensadas como su insumo de entrenamiento, sujeto a los derechos y consentimientos de cada librería |
-| [ICAP](https://github.com/mediafranca/ICAP) | Marco de evaluación de pictogramas (6 dimensiones cognitivas) |
+| [PictoNet](https://github.com/mediafranca/PictoNet) (archivado) | Modelo de lenguaje para escribir pictogramas vectoriales (SVG). En pausa mientras se reúnen ejemplos: las librerías de PICTOS están pensadas como su insumo de entrenamiento, sujeto a los derechos y consentimientos de cada librería |
+| [PICTOS Index](https://github.com/mediafranca/pictos-index) | Evaluación de la calidad comunicativa de librerías de pictogramas (antes ICAP) |
 | [pictos.cl](https://pictos.cl) | Plataforma de apoyos visuales para servicios públicos (Núcleo Accesibilidad PUCV) |
 
 
@@ -301,6 +298,30 @@ Spencer, H. (2026). PICTOS: Pictogramas generativos para la accesibilidad cognit
 https://pictos.net
 ```
 
-*Licencia: Apache 2.0 (código) · CC-BY-4.0 (pictogramas generados, según elección del usuario)*
+## Licencia
 
-*Actualizado el 12 de noviembre de 2026.*
+El código se publica bajo [Apache-2.0](LICENSE). Los esquemas de `schemas/` y la documentación de investigación, bajo CC BY 4.0; las librerías de ejemplo de MediaFranca, bajo CC BY-SA 4.0. Los pictogramas que cada persona genera le pertenecen y llevan la licencia que elige para su librería. Detalle en [NOTICE.es](NOTICE.es).
+
+*Actualizado el 2 de diciembre de 2026.*
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
+  <p>
+    <a href="https://github.com/hspencer/pictos-net">PICTOS</a> ·
+    <a href="https://github.com/mediafranca/pictos-index">PICTOS Index</a> ·
+    <a href="https://github.com/mediafranca/pictos-nlu-schema">NLU Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-composition-schema">Composition Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-svg-schema">SVG Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-api-schema">API Schema</a>
+  </p>
+  <p>Seis repositorios, una iniciativa de <a href="https://mediafranca.net/">MediaFranca</a>.</p>
+  <p>
+    <a href="https://github.com/hspencer/pictos-net/actions/workflows/ci.yml"><img src="https://github.com/hspencer/pictos-net/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://app.netlify.com/projects/pictos/deploys"><img src="https://api.netlify.com/api/v1/badges/24f068d3-f368-4526-a503-2f09af1def0b/deploy-status" alt="Netlify"></a>
+    <a href="https://github.com/hspencer/pictos-net/blob/main/package.json"><img src="https://img.shields.io/github/package-json/v/hspencer/pictos-net" alt="Version"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/hspencer/pictos-net" alt="License"></a>
+    <a href="https://github.com/hspencer/pictos-net/discussions"><img src="https://img.shields.io/github/discussions/hspencer/pictos-net" alt="Discussions"></a>
+    <a href="https://github.com/hspencer/pictos-net/issues"><img src="https://img.shields.io/github/issues/hspencer/pictos-net" alt="Open issues"></a>
+    <a href="https://github.com/hspencer/pictos-net/commits/main"><img src="https://img.shields.io/github/last-commit/hspencer/pictos-net" alt="Last commit"></a>
+  </p>
+</div>

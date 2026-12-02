@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/hspencer/pictos-net/main/docs/assets/pictos-mark.svg" width="100" alt="PICTOS mark">
+</p>
+
 # MediaFranca semantic SVG schema — 2.0.0-draft.1
 
 This product defines a portable, self-contained SVG revision for AAC pictograms.
@@ -118,11 +122,30 @@ The SVG contains observable artifacts and supplied evidence, not hidden reasonin
 
 ## Licence and research status
 
-The existing CC BY 4.0 LICENSE is unchanged. Package publication and any change of
-licence require separate approval. This licence does not grant training rights over
+Published under [CC BY 4.0](LICENSE). This licence does not grant training rights over
 participant data, library contents or provider images by implication. This package
 is private until publication is authorized; v2 is a draft, not a stable release.
 
 Immutable attempt archives, reviewed migrations, explicit rights/withdrawal,
 participant review and training export policy remain roadmap work. No corpus is
 published or model trained by these commands.
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
+  <p>
+    <a href="https://github.com/hspencer/pictos-net">PICTOS</a> ·
+    <a href="https://github.com/mediafranca/pictos-index">PICTOS Index</a> ·
+    <a href="https://github.com/mediafranca/pictos-nlu-schema">NLU Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-composition-schema">Composition Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-svg-schema">SVG Schema</a> ·
+    <a href="https://github.com/mediafranca/pictos-api-schema">API Schema</a>
+  </p>
+  <p>Six repositories, one <a href="https://mediafranca.net/">MediaFranca</a> initiative.</p>
+  <p>
+    <a href="https://github.com/mediafranca/pictos-svg-schema/actions/workflows/validate.yml"><img src="https://github.com/mediafranca/pictos-svg-schema/actions/workflows/validate.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/mediafranca/pictos-svg-schema/tags"><img src="https://img.shields.io/github/v/tag/mediafranca/pictos-svg-schema" alt="Version"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY%204.0-lightgrey" alt="License"></a>
+    <a href="https://github.com/mediafranca/pictos-svg-schema/issues"><img src="https://img.shields.io/github/issues/mediafranca/pictos-svg-schema" alt="Open issues"></a>
+    <a href="https://github.com/mediafranca/pictos-svg-schema/commits/main"><img src="https://img.shields.io/github/last-commit/mediafranca/pictos-svg-schema" alt="Last commit"></a>
+  </p>
+</div>

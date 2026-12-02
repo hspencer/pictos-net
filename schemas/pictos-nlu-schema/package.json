@@ -12,7 +12,7 @@
     "build:validators": "node scripts/build-validators.js"
   },
   "author": "Herbert Spencer González <contact@pictos.net>",
-  "license": "CC-BY-SA-4.0",
+  "license": "CC-BY-4.0",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
