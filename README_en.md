@@ -17,7 +17,7 @@ The `dev` development branch contains the next version:
 
 ## How it works
 
-PICTOS is a pipeline of three automatic phases and a fourth one the user starts. Each phase is visible, editable and can be regenerated on its own; editing a phase marks the later ones as outdated.
+PICTOS is a pipeline of three automatic phases preceded by a step 0, the library configuration: language, region, domain, visual style and models condition how each pictogram is understood, composed and produced. Two user-started tools hang off the result of Produce: Structure and the SVG editor. Each phase is visible, editable and can be regenerated on its own; editing a phase marks the later ones as outdated.
 
 **(1) Understand** (GPT-6 Luna; alternative Claude Haiku 5.5). Analyses the utterance and produces an NLU following [pictos-nlu-schema](schemas/pictos-nlu-schema) 1.1.0: speech act and intent, domain, semantic frames and their roles, explications in the 65 primes of the Natural Semantic Metalanguage (NSM), logical form, pragmatics and visual guidelines. It uses the library's geographic and domain context.
 
@@ -25,121 +25,36 @@ PICTOS is a pipeline of three automatic phases and a fourth one the user starts.
 
 **(3) Produce** (default GPT Image 2.5 Flare; alternatives Nano Banana 2 Lite, the Recraft V4.1 family and Quiver Arrow 2). Generates the image from the utterance, the NLU, the elements, the spatial prompt and the library's visual style. Raster models return a bitmap; Recraft vector and Quiver Arrow 2 return native SVG.
 
-**(4) Structure** (Claude Sonnet 4.6, optional). Turns the drawing into a semantic SVG following [pictos-svg-schema](schemas/pictos-svg-schema): one group per element of the tree, with the NLU, the composition, the bindings and accessibility metadata embedded. On a bitmap, Gemini 3.8 Flash first locates each drawn entity, VTracer 1.0 cuts the image into regions and a single vision call assigns each region to an entity. Geometry is computed in the browser: the model only decides membership. A result that meets the schema is certified; otherwise it stays a draft with a list of what is missing, which can be resolved without structuring again. Details in [docs/ESTRUCTURAR.md](docs/ESTRUCTURAR.md) (Spanish).
+**Structure** (Claude Sonnet 4.6, optional). Turns the drawing into a semantic SVG following [pictos-svg-schema](schemas/pictos-svg-schema): one group per element of the tree, with the NLU, the composition, the bindings and accessibility metadata embedded. On a bitmap, Gemini 3.8 Flash first locates each drawn entity, VTracer 1.0 cuts the image into regions and a single vision call assigns each region to an entity. Geometry is computed in the browser: the model only decides membership. A result that meets the schema is certified; otherwise it stays a draft with a list of what is missing, which can be resolved without structuring again. Details in [docs/ESTRUCTURAR.md](docs/ESTRUCTURAR.md) (Spanish).
 
 Certified pictograms are used in **sequences** (step-by-step routines), **communication boards** (grids with Fitzgerald colours and audio) and printed **PDF sheets**.
 
 ```mermaid
 flowchart LR
-    subgraph BR["Browser"]
-        direction TB
-        subgraph VIEWS["Views"]
-            direction TB
-            V_HOME["LibraryHome<br>libraries + examples in the UI language"]
-            V_ROWS["Pictograms<br>rows: SmartNLUEditor · ElementsEditor ·<br>PromptRenderer · SVGGenerator + DraftChecklist"]
-            V_SEQ["Sequences<br>SequenceList · SequenceEditor"]
-            V_BRD["Boards<br>BoardList · BoardEditor · CellEditor"]
-            V_ED["SVGEditorModal<br>semantic guard"]
-            V_VEC["VectorizerModal<br>Trace only"]
-            V_SET["Library settings<br>StyleEditor · ModelPricing"]
-        end
-        ORCH["App.tsx<br>processStep · processCascade ·<br>batch · invalidation · recording"]
-        subgraph SVC["Services"]
-            direction TB
-            S_P12["claudeService<br>phases 1-2"]
-            S_P3["imageGenerationService<br>geminiService · recraftService"]
-            S_P4["svgStructureService<br>vtracerWebService · posterize ·<br>svgMergeCandidates · svgBooleanOps ·<br>svgPathPolish · regionMapping"]
-            S_CERT["svgCanonical<br>svgDraftCertification"]
-            S_USE["pdfExportService · sequencePdfService ·<br>boardPdfService · audioConvert"]
-            S_LIB["libraryService · indexedDBService ·<br>libraryTransferService · rowSerialization"]
-            S_REC["interventionRecording · attemptLog"]
-            S_AI["aiClient<br>always via proxy"]
-        end
-        WASM["WASM<br>VTracer 1.0 · VTracer 0.6"]
-        LS[("localStorage")]
-        IDB[("IndexedDB v7")]
-    end
+    U(["Utterance"])
+    CFG["<b>0 · Library configuration</b><br>language · region · domain<br>visual style · model per phase"]
 
-    subgraph NF["Netlify"]
-        direction TB
-        IDN["Identity / GoTrue"]
-        subgraph FNS["Functions"]
-            direction TB
-            F_TXT["api-claude · api-openai-text<br>phases 1, 2, 5"]
-            F_DET["api-gemini-detect"]
-            F_AUTH["api-authorize"]
-            F_IMG["api-openai · api-gemini · api-recraft · api-quiver<br>worker-background + poll"]
-            F_BATCH["api-pipeline-batch<br>create · background · poll"]
-            F_V1["api-v1-comprender<br>api-v1-componer"]
-            F_ADM["api-usage-report · api-check"]
-        end
-        subgraph SH["_shared"]
-            direction TB
-            SH_CAT["modelCatalog"]
-            SH_CON["pipelineContracts · pipelineRunner ·<br>imagePrompts · entityDetection"]
-            SH_USE["usage · identity · vertex ·<br>httpRetry · providerError"]
-        end
-        BLOB[("Blobs<br>quota · audit ·<br>jobs · grants")]
-    end
+    P1["<b>1 · Understand</b><br>what is meant<br>(NLU)"]
+    P2["<b>2 · Compose</b><br>what is drawn and where<br>(elements + prompt)"]
+    P3["<b>3 · Produce</b><br>the drawing<br>(bitmap or SVG)"]
 
-    subgraph SCH["schemas/"]
-        direction TB
-        SC_NLU["pictos-nlu-schema 1.1.0"]
-        SC_CMP["pictos-composition-schema 0.1.0"]
-        SC_SVG["pictos-svg-schema 2.0.0-draft.1"]
-        SC_API["pictos-api-schema 1.1.0"]
-    end
+    P4["<b>Structure</b><br>semantic SVG<br>(optional)"]
+    ED["<b>SVG editor</b><br>manual adjustment"]
 
-    subgraph PRV["Providers"]
-        direction TB
-        P_ANT["Anthropic<br>Haiku 5.5 · Sonnet 4.6"]
-        P_OAI["OpenAI<br>GPT Image 2.5 Flare · GPT-6 Luna"]
-        P_VTX["Vertex AI<br>Nano Banana 2 Lite · Gemini 3.8 Flash"]
-        P_RCR["Recraft V4.1"]
-        P_QVR["Quiver<br>Arrow 2"]
-    end
+    U --> P1 --> P2 --> P3
+    CFG -.->|"conditions"| P1 & P2 & P3
+    P3 -.-> P4
+    P3 -.-> ED
 
-    EXT["Machine client"]
-
-    VIEWS --> ORCH
-    ORCH --> S_P12 & S_P3 & S_P4 & S_LIB & S_REC
-    V_ED --> S_CERT
-    V_SEQ & V_BRD --> S_USE
-    V_VEC --> WASM
-    S_P4 --> WASM
-    S_P4 --> S_CERT
-    S_P12 & S_P3 & S_P4 --> S_AI
-    S_LIB <--> LS & IDB
-    S_REC --> LS
-    S_CERT -.-> SC_SVG & SC_NLU & SC_CMP
-
-    S_AI -->|"JWT"| F_TXT & F_DET & F_AUTH & F_IMG & F_BATCH
-    ORCH -.->|"lazy login"| IDN
-    EXT -->|"service credential"| F_V1
-
-    FNS --> SH
-    SH_CON -.-> SC_NLU & SC_CMP
-    F_V1 -.-> SC_API
-    SH_USE <--> BLOB
-    SH_USE -.->|"live roles"| IDN
-    F_IMG <--> BLOB
-    F_BATCH <--> BLOB
-
-    F_TXT --> P_ANT & P_OAI
-    F_DET --> P_VTX
-    F_IMG --> P_OAI & P_VTX & P_RCR & P_QVR
-    F_BATCH --> P_ANT & P_OAI & P_VTX & P_RCR & P_QVR
-    F_V1 --> P_ANT & P_OAI
-
-    style VIEWS fill:#f8fafc,stroke:#94a3b8
-    style SVC fill:#f0f9ff,stroke:#38bdf8
-    style FNS fill:#fefce8,stroke:#eab308
-    style SH fill:#fff7ed,stroke:#fb923c
-    style SCH fill:#f0fdf4,stroke:#22c55e
-    style PRV fill:#fdf4ff,stroke:#c084fc
+    style CFG fill:#fefce8,stroke:#eab308
+    style P1 fill:#f0f9ff,stroke:#38bdf8
+    style P2 fill:#f0f9ff,stroke:#38bdf8
+    style P3 fill:#f0f9ff,stroke:#38bdf8
+    style P4 fill:#f8fafc,stroke:#94a3b8
+    style ED fill:#f8fafc,stroke:#94a3b8
 ```
 
-The diagram shows the full architecture: views, orchestration, services per phase, local storage, server functions, schemas and providers. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (Spanish) expands each part with diagrams of the pipeline, STRUCTURE, states, data model and persistence.
+The full technical architecture (views, services, server functions, schemas and providers) is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (Spanish), with diagrams of the pipeline, STRUCTURE, states, data model and persistence.
 
 ## Research question
 

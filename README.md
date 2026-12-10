@@ -17,7 +17,7 @@ La rama de desarrollo `dev` contiene la siguiente versión:
 
 ## Cómo funciona
 
-PICTOS es un pipeline de tres fases automáticas y una cuarta que inicia el usuario. Cada fase es visible, editable y regenerable por separado; editar una fase marca como desactualizadas las siguientes.
+PICTOS es un pipeline de tres fases automáticas precedidas por un paso 0, la configuración de la librería: idioma, región, dominio, estilo visual y modelos condicionan cómo se comprende, se compone y se produce cada pictograma. Del resultado de Producir cuelgan dos herramientas que inicia el usuario: Estructurar y el editor SVG. Cada fase es visible, editable y regenerable por separado; editar una fase marca como desactualizadas las siguientes.
 
 **(1) Comprender** (GPT-6 Luna; alternativa Claude Haiku 5.5). Analiza el enunciado y produce un NLU según [pictos-nlu-schema](schemas/pictos-nlu-schema) 1.1.0: acto de habla e intención, dominio, frames semánticos con sus roles, explicaciones en los 65 primos del Metalenguaje Semántico Natural (NSM), forma lógica, pragmática y pautas visuales. Usa el contexto geográfico y el contexto de dominio de la librería.
 
@@ -25,121 +25,36 @@ PICTOS es un pipeline de tres fases automáticas y una cuarta que inicia el usua
 
 **(3) Producir** (por defecto GPT Image 2.5 Flare; alternativas Nano Banana 2 Lite, la familia Recraft V4.1 y Quiver Arrow 2). Genera la imagen a partir del enunciado, el NLU, los elementos, el prompt espacial y el estilo visual de la librería. Los modelos raster entregan un bitmap; Recraft vector y Quiver Arrow 2 entregan SVG nativo.
 
-**(4) Estructurar** (Claude Sonnet 4.6, opcional). Convierte el dibujo en un SVG semántico según [pictos-svg-schema](schemas/pictos-svg-schema): un grupo por elemento del árbol, con el NLU, la composición, los vínculos y los metadatos de accesibilidad embebidos. Sobre un bitmap, Gemini 3.8 Flash ubica primero cada entidad dibujada, VTracer 1.0 corta la imagen en regiones y una sola llamada de visión asigna cada región a una entidad. La geometría se calcula en el navegador: el modelo solo decide la pertenencia. Si el resultado cumple el esquema queda certificado; si no, queda como borrador con una lista de lo que falta, que se puede resolver sin volver a estructurar. Detalle en [docs/ESTRUCTURAR.md](docs/ESTRUCTURAR.md).
+**Estructurar** (Claude Sonnet 4.6, opcional). Convierte el dibujo en un SVG semántico según [pictos-svg-schema](schemas/pictos-svg-schema): un grupo por elemento del árbol, con el NLU, la composición, los vínculos y los metadatos de accesibilidad embebidos. Sobre un bitmap, Gemini 3.8 Flash ubica primero cada entidad dibujada, VTracer 1.0 corta la imagen en regiones y una sola llamada de visión asigna cada región a una entidad. La geometría se calcula en el navegador: el modelo solo decide la pertenencia. Si el resultado cumple el esquema queda certificado; si no, queda como borrador con una lista de lo que falta, que se puede resolver sin volver a estructurar. Detalle en [docs/ESTRUCTURAR.md](docs/ESTRUCTURAR.md).
 
 Los pictogramas certificados se usan en **secuencias** (rutinas paso a paso), **tableros de comunicación** (cuadrículas con colores Fitzgerald y audio) e **impresos** en PDF.
 
 ```mermaid
 flowchart LR
-    subgraph BR["Navegador"]
-        direction TB
-        subgraph VIEWS["Vistas"]
-            direction TB
-            V_HOME["LibraryHome<br>librerías + ejemplos del idioma"]
-            V_ROWS["Pictogramas<br>filas: SmartNLUEditor · ElementsEditor ·<br>PromptRenderer · SVGGenerator + DraftChecklist"]
-            V_SEQ["Secuencias<br>SequenceList · SequenceEditor"]
-            V_BRD["Tableros<br>BoardList · BoardEditor · CellEditor"]
-            V_ED["SVGEditorModal<br>guarda semántica"]
-            V_VEC["VectorizerModal<br>Solo trazar"]
-            V_SET["Ajustes de la librería<br>StyleEditor · ModelPricing"]
-        end
-        ORCH["App.tsx<br>processStep · processCascade ·<br>lote · invalidación · registro"]
-        subgraph SVC["Servicios"]
-            direction TB
-            S_P12["claudeService<br>fases 1-2"]
-            S_P3["imageGenerationService<br>geminiService · recraftService"]
-            S_P4["svgStructureService<br>vtracerWebService · posterize ·<br>svgMergeCandidates · svgBooleanOps ·<br>svgPathPolish · regionMapping"]
-            S_CERT["svgCanonical<br>svgDraftCertification"]
-            S_USE["pdfExportService · sequencePdfService ·<br>boardPdfService · audioConvert"]
-            S_LIB["libraryService · indexedDBService ·<br>libraryTransferService · rowSerialization"]
-            S_REC["interventionRecording · attemptLog"]
-            S_AI["aiClient<br>siempre vía proxy"]
-        end
-        WASM["WASM<br>VTracer 1.0 · VTracer 0.6"]
-        LS[("localStorage")]
-        IDB[("IndexedDB v7")]
-    end
+    U(["Enunciado"])
+    CFG["<b>0 · Configuración de la librería</b><br>idioma · región · dominio<br>estilo visual · modelo por fase"]
 
-    subgraph NF["Netlify"]
-        direction TB
-        IDN["Identity / GoTrue"]
-        subgraph FNS["Functions"]
-            direction TB
-            F_TXT["api-claude · api-openai-text<br>fases 1, 2, 5"]
-            F_DET["api-gemini-detect"]
-            F_AUTH["api-authorize"]
-            F_IMG["api-openai · api-gemini · api-recraft · api-quiver<br>worker-background + poll"]
-            F_BATCH["api-pipeline-batch<br>create · background · poll"]
-            F_V1["api-v1-comprender<br>api-v1-componer"]
-            F_ADM["api-usage-report · api-check"]
-        end
-        subgraph SH["_shared"]
-            direction TB
-            SH_CAT["modelCatalog"]
-            SH_CON["pipelineContracts · pipelineRunner ·<br>imagePrompts · entityDetection"]
-            SH_USE["usage · identity · vertex ·<br>httpRetry · providerError"]
-        end
-        BLOB[("Blobs<br>cuota · auditoría ·<br>trabajos · grants")]
-    end
+    P1["<b>1 · Comprender</b><br>qué se quiere decir<br>(NLU)"]
+    P2["<b>2 · Componer</b><br>qué se dibuja y dónde<br>(elementos + prompt)"]
+    P3["<b>3 · Producir</b><br>el dibujo<br>(bitmap o SVG)"]
 
-    subgraph SCH["schemas/"]
-        direction TB
-        SC_NLU["pictos-nlu-schema 1.1.0"]
-        SC_CMP["pictos-composition-schema 0.1.0"]
-        SC_SVG["pictos-svg-schema 2.0.0-draft.1"]
-        SC_API["pictos-api-schema 1.1.0"]
-    end
+    P4["<b>Estructurar</b><br>SVG semántico<br>(opcional)"]
+    ED["<b>Editor SVG</b><br>ajuste manual"]
 
-    subgraph PRV["Proveedores"]
-        direction TB
-        P_ANT["Anthropic<br>Haiku 5.5 · Sonnet 4.6"]
-        P_OAI["OpenAI<br>GPT Image 2.5 Flare · GPT-6 Luna"]
-        P_VTX["Vertex AI<br>Nano Banana 2 Lite · Gemini 3.8 Flash"]
-        P_RCR["Recraft V4.1"]
-        P_QVR["Quiver<br>Arrow 2"]
-    end
+    U --> P1 --> P2 --> P3
+    CFG -.->|"condiciona"| P1 & P2 & P3
+    P3 -.-> P4
+    P3 -.-> ED
 
-    EXT["Cliente de máquina"]
-
-    VIEWS --> ORCH
-    ORCH --> S_P12 & S_P3 & S_P4 & S_LIB & S_REC
-    V_ED --> S_CERT
-    V_SEQ & V_BRD --> S_USE
-    V_VEC --> WASM
-    S_P4 --> WASM
-    S_P4 --> S_CERT
-    S_P12 & S_P3 & S_P4 --> S_AI
-    S_LIB <--> LS & IDB
-    S_REC --> LS
-    S_CERT -.-> SC_SVG & SC_NLU & SC_CMP
-
-    S_AI -->|"JWT"| F_TXT & F_DET & F_AUTH & F_IMG & F_BATCH
-    ORCH -.->|"login perezoso"| IDN
-    EXT -->|"credencial de servicio"| F_V1
-
-    FNS --> SH
-    SH_CON -.-> SC_NLU & SC_CMP
-    F_V1 -.-> SC_API
-    SH_USE <--> BLOB
-    SH_USE -.->|"roles en vivo"| IDN
-    F_IMG <--> BLOB
-    F_BATCH <--> BLOB
-
-    F_TXT --> P_ANT & P_OAI
-    F_DET --> P_VTX
-    F_IMG --> P_OAI & P_VTX & P_RCR & P_QVR
-    F_BATCH --> P_ANT & P_OAI & P_VTX & P_RCR & P_QVR
-    F_V1 --> P_ANT & P_OAI
-
-    style VIEWS fill:#f8fafc,stroke:#94a3b8
-    style SVC fill:#f0f9ff,stroke:#38bdf8
-    style FNS fill:#fefce8,stroke:#eab308
-    style SH fill:#fff7ed,stroke:#fb923c
-    style SCH fill:#f0fdf4,stroke:#22c55e
-    style PRV fill:#fdf4ff,stroke:#c084fc
+    style CFG fill:#fefce8,stroke:#eab308
+    style P1 fill:#f0f9ff,stroke:#38bdf8
+    style P2 fill:#f0f9ff,stroke:#38bdf8
+    style P3 fill:#f0f9ff,stroke:#38bdf8
+    style P4 fill:#f8fafc,stroke:#94a3b8
+    style ED fill:#f8fafc,stroke:#94a3b8
 ```
 
-El diagrama muestra la arquitectura completa: vistas, orquestación, servicios por fase, almacenamiento local, funciones del servidor, esquemas y proveedores. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) amplía cada parte con diagramas del pipeline, ESTRUCTURAR, los estados, el modelo de datos y la persistencia.
+La arquitectura técnica completa (vistas, servicios, funciones del servidor, esquemas y proveedores) está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), con diagramas del pipeline, ESTRUCTURAR, los estados, el modelo de datos y la persistencia.
 
 ## Pregunta de investigación
 
