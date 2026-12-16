@@ -187,7 +187,7 @@ Ver [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) para instrucciones completas.
 | [docs/SECURITY.md](./docs/SECURITY.md) | Claves, proxies, autenticación y cuota |
 | [docs/PRIVACY.md](./docs/PRIVACY.md) | Qué sale del navegador y hacia dónde |
 | [docs/SCHEMA_PUBLICATION.md](./docs/SCHEMA_PUBLICATION.md) | Publicación de los esquemas |
-| [docs/RELEASE_2.9.1.md](./docs/RELEASE_2.9.1.md) | Cambios de la versión actual |
+| [docs/RELEASE_2.10.0.md](./docs/RELEASE_2.10.0.md) | Cambios de la versión actual |
 | [docs/archivo/](./docs/archivo/) | Planes, migraciones y versiones anteriores, como registro histórico |
 
 ### Interfaz de usuario

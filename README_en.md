@@ -189,7 +189,7 @@ Most technical documents are in Spanish.
 | [docs/SECURITY.md](./docs/SECURITY.md) | Keys, proxies, authentication and quota |
 | [docs/PRIVACY_en.md](./docs/PRIVACY_en.md) | What leaves the browser and where it goes |
 | [docs/SCHEMA_PUBLICATION.md](./docs/SCHEMA_PUBLICATION.md) | Schema publication |
-| [docs/RELEASE_2.9.1.md](./docs/RELEASE_2.9.1.md) | Changes in the current version |
+| [docs/RELEASE_2.10.0.md](./docs/RELEASE_2.10.0.md) | Changes in the current version |
 | [docs/archivo/](./docs/archivo/) | Earlier plans, migrations and releases, kept as history |
 
 ### User Interface
