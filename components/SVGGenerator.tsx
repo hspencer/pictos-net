@@ -5,13 +5,13 @@ import { RowData, VisualElement, NLUData, StructuringMapping, DEFAULT_PHASE5_MOD
 import { structureSVG, assembleAndVerify, canStructureSVG, vectorizeAndStructure } from '../services/svgStructureService';
 import { captureSvgSource, prepareSvgPromotion, prepareSvgDraft, canCertifySVG, observedSvgProvenance } from '../services/svgCanonical';
 import { formatSvgStructureError, svgStructureDiagnostic } from '../services/svgStructureDiagnostics';
-import { applyConcepts, certifyDraft, CONCEPTS, draftIssues, removeElement, type ImplicitChoices } from '../services/svgDraftCertification';
+import { applyConcepts, assignLoose, certifyDraft, CONCEPTS, draftIssues, removeElement, type ImplicitChoices } from '../services/svgDraftCertification';
 import { createSvgReference } from '../schemas/pictos-svg-schema/index.js';
 import { Phase5ReviewPanel } from './Phase5ReviewPanel';
+import { BTN_DESTRUCTIVE, BTN_ICON, BTN_PRIMARY, BTN_SECONDARY, FIELD, SECTION_LABEL } from './ui/classes';
 import useSVGLibrary from '../hooks/useSVGLibrary';
 import { GlobalConfig } from '../types';
 
-import { generateStylesheet } from '../services/svgStructureService';
 import { injectSvgA11y } from '../utils/svgAccessibility';
 
 // Track active structuring processes across mount/unmount cycles.
@@ -107,17 +107,15 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
     // At most one short line. Field pointers are for researchers: tooltip.
     const draftReasonKey = !row.structuredSvgDraftDiagnostic?.key || row.structuredSvgDraftDiagnostic.key === 'structureFailed' ? 'draftReasonUnavailable' : row.structuredSvgDraftDiagnostic.key;
     const structureNotice = row.structuredSvgDraft
-        ? <DraftChecklist row={row} onUpdate={onUpdate} onLog={onLog} fallback={t(`svgGenerator.${draftReasonKey}`)} />
+        ? <DraftChecklist row={row} onUpdate={onUpdate} onLog={onLog} fallback={t(`svgGenerator.${draftReasonKey}`)}
+            busy={status === 'structuring' || !!pendingMapping}
+            onRetry={bitmapRef || row.rawSvg ? retryStructure : undefined}
+            onDiscard={() => { if (window.confirm(t('svgGenerator.discardDraftConfirm'))) discard.draft(); }} />
         // With a bitmap, TRAZAR and the joint action already answer "trace required".
-        : !review.eligible && !(review.reasonKey === 'traceRequired' && bitmapRef) && <p role="status" className="text-xs text-amber-900" title={review.fields?.join(', ')}>{eligibilityMessage}</p>;
+        : !review.eligible && !(review.reasonKey === 'traceRequired' && bitmapRef) && <p role="status" className="text-xs p-3 bg-amber-50 text-amber-800" title={review.fields?.join(', ')}>{eligibilityMessage}</p>;
 
-    // Dynamic Style Injection (Visual only)
-    const displaySvg = React.useMemo(() => {
-        if (!structuredSvgEntry) return '';
-        const currentStyles = generateStylesheet(config);
-        return structuredSvgEntry.svg
-            .replace(/<style>[\s\S]*?<\/style>/i, `<style>${currentStyles}</style>`);
-    }, [structuredSvgEntry, config]);
+    // The certified SVG carries its own <style>: it is the source of truth.
+    const displaySvg = structuredSvgEntry?.svg ?? '';
 
     // Raw SVG prepared for display.
     // The viewBox from vtracer (or assembled multicolor SVG) is authoritative and
@@ -470,8 +468,6 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
     const canJoin = !!bitmapRef && Array.isArray(row.elements) && row.elements.length > 0;
     const SVG_FIT = 'w-full h-full svg-preview flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-w-full [&>svg]:max-h-full';
     const tileSize = isColumns ? 'flex-1 min-h-[120px]' : 'w-full aspect-square';
-    const secondaryButton = 'flex items-center justify-center gap-2 py-2 px-4 text-xs font-bold rounded border border-slate-300 text-slate-600 hover:bg-slate-50 transition-colors';
-    const primaryButton = 'flex-1 flex items-center justify-center gap-2 py-3 px-4 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold uppercase tracking-widest rounded transition-colors shadow-md hover:shadow-lg disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed';
 
     const discard: Record<'raw' | 'structured' | 'draft', () => void> = {
         raw: () => { if (rawSvg) onDiscardSvg?.('svg_raw', rawSvg); setRawSvg(null); },
@@ -483,9 +479,9 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
         draft: () => onUpdate({ structuredSvgDraft: undefined, structuredSvgDraftDiagnostic: undefined }),
     };
     const TILE = {
-        raw: { badge: 'svg.traceLabel', badgeClass: 'bg-amber-500', edit: 'svg.editRaw', download: 'svg.download', onDownload: downloadRawSvg },
-        structured: { badge: 'svg.structureLabel', badgeClass: 'bg-emerald-600', edit: 'svg.editStructured', download: 'svg.download', onDownload: downloadStructuredSvg },
-        draft: { badge: 'svg.draftLabel', badgeClass: 'bg-amber-600', edit: 'svgGenerator.editDraft', download: 'svgGenerator.downloadDraft', onDownload: () => triggerDownload(row.structuredSvgDraft!, '-draft') },
+        raw: { badge: 'svg.traceLabel', badgeClass: 'bg-slate-600', edit: 'svg.editRaw', download: 'svg.download', onDownload: downloadRawSvg },
+        structured: { badge: 'svg.structureLabel', badgeClass: 'bg-emerald-700', edit: 'svg.editStructured', download: 'svg.download', onDownload: downloadStructuredSvg },
+        draft: { badge: 'svg.draftLabel', badgeClass: 'bg-amber-700', edit: 'svgGenerator.editDraft', download: 'svgGenerator.downloadDraft', onDownload: () => triggerDownload(row.structuredSvgDraft!, '-draft') },
     };
     const iconButton = 'p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full shadow-lg';
     const tile = (kind: keyof typeof TILE, content: React.ReactNode) => {
@@ -493,7 +489,7 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
         return (
             <div key={kind} className={`bg-white border ${kind === 'draft' ? 'border-amber-300' : 'border-slate-200'} flex items-center justify-center p-3 relative overflow-hidden group/tile ${tileSize}`}>
                 <div className="absolute inset-0 pattern-grid-sm opacity-5 pointer-events-none" />
-                <div className={`absolute top-2 left-2 ${m.badgeClass} text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider pointer-events-none z-10 transition-opacity ${kind === 'draft' ? '' : 'opacity-0 group-hover/tile:opacity-100'}`}>
+                <div className={`absolute top-2 left-2 ${m.badgeClass} text-white text-xs px-2 py-0.5 font-medium uppercase tracking-widest pointer-events-none z-10 transition-opacity ${kind === 'draft' ? '' : 'opacity-0 group-hover/tile:opacity-100'}`}>
                     {t(m.badge)}
                 </div>
                 <div className="absolute bottom-2 right-2 flex gap-1.5 z-10 opacity-0 group-hover/tile:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -537,21 +533,23 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
     ].filter(Boolean);
 
     const progressPanel = status === 'structuring' && (
-        <div key="progress" className={`bg-slate-50 border border-slate-200 rounded px-4 py-3 flex flex-col justify-center ${isColumns ? 'flex-1' : ''}`}>
-            <div className="flex items-center gap-3 mb-2">
+        <div key="progress" id={`structure-progress-${row.id}`} className={`bg-slate-50 border border-slate-200 p-4 flex flex-col justify-center ${isColumns ? 'flex-1' : ''}`}>
+            <div className="flex items-center gap-3 mb-3">
                 <div className="w-5 h-5 rounded-full border-2 border-slate-200 border-t-violet-600 animate-spin flex-none" />
-                <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">{t('svg.structuring')}</p>
-                <span className="ml-auto text-xs font-mono text-violet-600 font-bold bg-violet-50 px-1.5 py-0.5 rounded">{elapsedTime.toFixed(1)}s</span>
+                <p className={SECTION_LABEL}>{t('svg.structuring')}</p>
+                <span className="ml-auto text-xs font-mono text-violet-950">{elapsedTime.toFixed(1)}s</span>
             </div>
             <div className="w-full bg-slate-200 h-1 rounded-full overflow-hidden">
                 <div className="bg-violet-600 h-full rounded-full transition-all duration-500 ease-out" style={{ width: `${structureProgress}%` }} />
             </div>
-            <p className="text-xs text-slate-500 mt-1.5 truncate">{subStatus || t('svg.applyingSemanticSchema')}</p>
+            <p className="text-xs text-slate-500 mt-2 truncate">{subStatus || t('svg.applyingSemanticSchema')}</p>
         </div>
     );
+    // Focus view: the checklist is a scrolling column, or it would push the drawings out.
+    const draftPanel = row.structuredSvgDraft && <div key="draft-checklist" className="w-96 flex-none overflow-y-auto">{structureNotice}</div>;
     const reviewPanel = pendingMapping && <Phase5ReviewPanel key="review" mapping={pendingMapping} onConfirm={confirmReview} />;
     // Columns keep the pair shape: an empty slot beside a lone trace.
-    const placeholder = isColumns && tiles.length === 1 && !progressPanel && !reviewPanel && (
+    const placeholder = isColumns && tiles.length === 1 && !progressPanel && !reviewPanel && !draftPanel && (
         <div key="placeholder" className="flex-1 min-h-[120px] border border-dashed border-slate-300 flex items-center justify-center">
             <Layers size={28} className="text-slate-300" aria-hidden="true" />
         </div>
@@ -568,25 +566,30 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
         handleFormat(row.rawSvg!);
     };
     const retraceButton = bitmapRef && onOpenVectorizer && rawSvg && (
-        <button type="button" onClick={onOpenVectorizer} title={t('svg.retrace')} aria-label={t('svg.retrace')} className="p-3 bg-slate-50 hover:bg-violet-50 text-violet-700 border border-slate-200 rounded">
+        <button type="button" onClick={onOpenVectorizer} title={t('svg.retrace')} aria-label={t('svg.retrace')} className={BTN_ICON}>
             <Scan size={14} aria-hidden="true" />
         </button>
     );
-    const actions = status !== 'structuring' && !pendingMapping && (
-        <div className="flex flex-wrap gap-2">
+    // Same entry as the draft came from: the bitmap when there is one, else the trace.
+    function retryStructure() {
+        if (canJoin) { handleJoint(); return; }
+        if (row.rawSvg && keepsManualWork()) handleFormat(row.rawSvg);
+    }
+    const actions = status !== 'structuring' && !pendingMapping && !row.structuredSvgDraft && (
+        <div id={`structure-actions-${row.id}`} className="flex flex-wrap gap-2">
             {hasStructured ? (
                 row.rawSvg && !row.rawSvgDiscarded && (
-                    <button type="button" onClick={restructure} disabled={!structureEligibility.eligible} title={structureEligibility.eligible ? t('svg.reStructureTooltip') : eligibilityMessage} className={`flex-1 ${secondaryButton} uppercase tracking-widest`}>
+                    <button type="button" onClick={restructure} disabled={!structureEligibility.eligible} title={structureEligibility.eligible ? t('svg.reStructureTooltip') : eligibilityMessage} className={`flex-1 ${BTN_SECONDARY}`}>
                         <Layers size={14} aria-hidden="true" /> {t('svg.reStructure')}
                     </button>
                 )
             ) : rawSvg ? (
                 <>
-                    <button type="button" onClick={() => handleFormat()} disabled={!structureEligibility.eligible} title={structureEligibility.eligible ? undefined : eligibilityMessage} className={primaryButton}>
+                    <button type="button" onClick={() => handleFormat()} disabled={!structureEligibility.eligible} title={structureEligibility.eligible ? undefined : eligibilityMessage} className={`w-full ${BTN_PRIMARY}`}>
                         <Layers size={15} aria-hidden="true" /> {t('svg.formatGemini')}
                     </button>
                     {canJoin && (
-                        <button type="button" onClick={handleJoint} title={t('svg.structureFromBitmapTitle')} className={secondaryButton}>
+                        <button type="button" onClick={handleJoint} title={t('svg.structureFromBitmapTitle')} className={`flex-1 ${BTN_SECONDARY}`}>
                             <Layers size={14} aria-hidden="true" /> {t('svg.structureFromBitmap')}
                         </button>
                     )}
@@ -594,12 +597,12 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
             ) : (
                 <>
                     {canJoin && (
-                        <button type="button" onClick={handleJoint} title={t('svg.structureFromBitmapTitle')} className={`w-full ${primaryButton}`}>
+                        <button type="button" onClick={handleJoint} title={t('svg.structureFromBitmapTitle')} className={`w-full ${BTN_PRIMARY}`}>
                             <Layers size={15} aria-hidden="true" /> {t('svg.structure')}
                         </button>
                     )}
                     {bitmapRef && onOpenVectorizer && (
-                        <button type="button" onClick={onOpenVectorizer} title={t('svg.traceOnlyTitle')} className={canJoin ? `w-full ${secondaryButton}` : `w-full ${primaryButton}`}>
+                        <button type="button" onClick={onOpenVectorizer} title={t('svg.traceOnlyTitle')} className={`w-full ${canJoin ? BTN_SECONDARY : BTN_PRIMARY}`}>
                             <Scan size={14} aria-hidden="true" /> {t(canJoin ? 'svg.traceOnly' : 'svg.traceSvg')}
                         </button>
                     )}
@@ -625,36 +628,58 @@ export const SVGGenerator: React.FC<SVGGeneratorProps> = ({ row, config, onLog, 
                     {tiles}
                     {progressPanel}
                     {reviewPanel}
+                    {isColumns && draftPanel}
                     {placeholder}
                 </div>
             )}
             {actions}
-            {structureNotice}
+            {!(isColumns && draftPanel) && structureNotice}
             {error && <p role="alert" className="text-xs text-red-600">{t(`svgGenerator.${error.key}`)}</p>}
         </div>
     );
 };
 
 /**
- * Every reason a draft does not certify yet, named by element, with the one
- * repair the tile can make itself (declaring an Action implicit) and the
- * Certify action. Geometry repairs happen in the draft editor; saving there
- * certifies automatically once this list is empty.
+ * Every reason a draft does not certify yet, named by element, with the
+ * repairs a person can decide here (concepts, implicit Actions, removing an
+ * undrawn element, assigning loose shapes to an element) and the three ways a
+ * draft ends: Certify (once nothing remains), Try again, Discard. Finer
+ * geometry repairs happen in the draft editor; saving there certifies
+ * automatically once this list is empty. The schema is never relaxed.
  */
-function DraftChecklist({ row, onUpdate, onLog, fallback }: {
+function DraftChecklist({ row, onUpdate, onLog, fallback, busy: structuring, onRetry, onDiscard }: {
     row: RowData; onUpdate: (u: Partial<RowData>) => void;
     onLog: (type: 'info' | 'error' | 'success', message: string) => void; fallback: string;
+    busy: boolean; onRetry?: () => void; onDiscard: () => void;
 }) {
     const { t } = useTranslation();
     const [implicit, setImplicit] = useState<ImplicitChoices>({});
     const [concepts, setConcepts] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
+    const [looseTarget, setLooseTarget] = useState('');
+    const drawable = React.useMemo(() => {
+        const out: string[] = [];
+        const visit = (nodes: any[]) => nodes.forEach(n => { if (n.concept !== 'Root') out.push(n.id); if (n.children) visit(n.children); });
+        visit(row.elements ?? []);
+        return out;
+    }, [row.elements]);
+    const assign = () => {
+        try {
+            onUpdate(prepareSvgDraft(row, assignLoose(row, row.structuredSvgDraft!, looseTarget), { key: 'draftEdited' }));
+            setLooseTarget('');
+        } catch (error) {
+            onLog('error', t('svgGenerator.assignLooseFailed', { error: error instanceof Error ? error.message : String(error) }));
+        }
+    };
     // Listed without the implicit choices (so a choice stays visible and undoable);
     // Certify is enabled only when nothing remains once they apply.
     const issues = React.useMemo(() => draftIssues(row, row.structuredSvgDraft!),
         [row.structuredSvgDraft, row.NLU, row.elements, row.prompt, row.UTTERANCE]);
     const remaining = React.useMemo(() => Object.values(implicit).some(Boolean) ? draftIssues(row, row.structuredSvgDraft!, implicit) : issues,
         [issues, implicit]);
+    // What only appears once the implicit choices apply must be listed too, or Certify stays
+    // disabled without a reason.
+    const listed = [...issues, ...remaining.filter(r => !issues.some(i => JSON.stringify(i) === JSON.stringify(r)))];
     const certify = async () => {
         setBusy(true);
         try {
@@ -665,62 +690,95 @@ function DraftChecklist({ row, onUpdate, onLog, fallback }: {
             onLog('error', formatSvgStructureError(error, t));
         } finally { setBusy(false); }
     };
+    const issueText = (issue: (typeof issues)[number]): React.ReactNode => {
+        switch (issue.kind) {
+            case 'inputs': return <>
+                {t(`svgGenerator.${issue.reasonKey}`)}
+                {issue.fields.length > 0 && <> {t(issue.reasonKey === 'nluNeedsReview' ? 'svgGenerator.issueInputFields' : 'svgGenerator.issueCompositionFields',
+                    { fields: [...new Set(issue.fields.map(f => f.split('/').filter(Boolean).pop()))].join(', ') })}</>}
+            </>;
+            case 'concepts': return t('svgGenerator.issueConcepts');
+            case 'loose': return t('svgGenerator.issueLoose', { count: issue.count, parents: issue.parents.join(', '),
+                ids: issue.ids.slice(0, 6).join(', ') + (issue.ids.length > 6 ? '…' : '') });
+            case 'unknown': return t('svgGenerator.issueUnknown', { group: issue.groupId });
+            case 'invalid': return <span title={issue.message}>{fallback}</span>;
+            case 'empty': return t('svgGenerator.issueEmpty', { element: issue.elementId });
+        }
+    };
+    const headingId = `draft-checklist-title-${row.id}`;
     return (
-        <div role="status" className="text-xs text-amber-900 space-y-1.5">
-            {remaining.length === 0 && <p>{t('svgGenerator.draftCertifiable')}</p>}
-            {issues.length > 0 && <>
-                <p className="font-semibold">{t('svgGenerator.draftChecklist')}</p>
-                <ul className="list-disc pl-4 space-y-1">
-                    {issues.map((issue, i) => <li key={i}>
-                        {issue.kind === 'inputs' && <>
-                            {t(`svgGenerator.${issue.reasonKey}`)}
-                            {issue.fields.length > 0 && <> {t(issue.reasonKey === 'nluNeedsReview' ? 'svgGenerator.issueInputFields' : 'svgGenerator.issueCompositionFields',
-                                { fields: [...new Set(issue.fields.map(f => f.split('/').filter(Boolean).pop()))].join(', ') })}</>}
-                        </>}
-                        {issue.kind === 'concepts' && <>
-                            {t('svgGenerator.issueConcepts')}
-                            <span className="grid grid-cols-[auto_auto] gap-x-2 gap-y-1 mt-1 items-center w-fit">
-                                {issue.elements.map(({ elementId, suggested }) => <React.Fragment key={elementId}>
-                                    <span>{elementId}</span>
-                                    <select className="border border-amber-300 rounded bg-white px-1" value={concepts[elementId] ?? suggested}
-                                        onChange={e => setConcepts(prev => ({ ...prev, [elementId]: e.target.value }))}>
-                                        {CONCEPTS.map(c => <option key={c} value={c}>{c}</option>)}
-                                    </select>
-                                </React.Fragment>)}
-                            </span>
-                            <button type="button" className="mt-1 px-2 py-1 rounded border border-amber-400 bg-white font-semibold"
-                                onClick={() => onUpdate({ elements: applyConcepts(row.elements ?? [],
-                                    Object.fromEntries(issue.elements.map(e => [e.elementId, concepts[e.elementId] ?? e.suggested]))) })}>
-                                {t('svgGenerator.applyConcepts')}
-                            </button>
-                        </>}
-                        {issue.kind === 'loose' && t('svgGenerator.issueLoose', { count: issue.count, parents: issue.parents.join(', '),
-                            ids: issue.ids.slice(0, 6).join(', ') + (issue.ids.length > 6 ? '…' : '') })}
-                        {issue.kind === 'unknown' && t('svgGenerator.issueUnknown', { group: issue.groupId })}
-                        {issue.kind === 'invalid' && <span title={issue.message}>{fallback}</span>}
-                        {issue.kind === 'empty' && <>
-                            {t('svgGenerator.issueEmpty', { element: issue.elementId })}
-                            <button type="button" className="ml-1 underline decoration-dotted" title={t('svgGenerator.removeElementTitle')}
-                                onClick={() => onUpdate(removeElement(row.elements ?? [], row.prompt ?? '', issue.elementId))}>
-                                {t('svgGenerator.removeElement')}
-                            </button>
-                            {issue.performers.length > 0 && <label className="block mt-0.5">
-                                {t('svgGenerator.issueImplicit')}{' '}
-                                <select className="border border-amber-300 rounded bg-white px-1" value={implicit[issue.elementId] ?? ''}
-                                    onChange={e => setImplicit(prev => ({ ...prev, [issue.elementId]: e.target.value }))}>
-                                    <option value="">—</option>
-                                    {issue.performers.map(p => <option key={p} value={p}>{p}</option>)}
+        <section id={`draft-checklist-${row.id}`} aria-labelledby={headingId} className="bg-white border border-slate-200 text-xs text-slate-600 leading-relaxed">
+            <header className="p-4 border-b border-slate-200">
+                <h4 id={headingId} role="status" className={issues.length > 0 ? SECTION_LABEL : 'text-emerald-700'}>
+                    {t(issues.length > 0 ? 'svgGenerator.draftChecklist' : 'svgGenerator.draftCertifiable')}
+                </h4>
+                {issues.length > 0 && remaining.length === 0 && <p role="status" className="mt-2 text-emerald-700">{t('svgGenerator.draftCertifiable')}</p>}
+            </header>
+            {issues.length > 0 && <ul className="divide-y divide-slate-200 border-b border-slate-200">
+                {listed.map((issue, i) => <li key={i} className="p-4 space-y-3">
+                    <p>{issueText(issue)}</p>
+                    {issue.kind === 'concepts' && <>
+                        <div className="space-y-2">
+                            {issue.elements.map(({ elementId, suggested }) => <label key={elementId} className="grid grid-cols-2 gap-3 items-center">
+                                <span className="font-mono text-slate-500 break-words">{elementId}</span>
+                                <select className={FIELD} value={concepts[elementId] ?? suggested}
+                                    onChange={e => setConcepts(prev => ({ ...prev, [elementId]: e.target.value }))}>
+                                    {CONCEPTS.map(c => <option key={c} value={c}>{c}</option>)}
                                 </select>
-                            </label>}
-                        </>}
-                    </li>)}
-                </ul>
-                {issues.some(i => i.kind === 'loose' || i.kind === 'empty' || i.kind === 'unknown') && <p>{t('svgGenerator.draftFixInEditor')}</p>}
-            </>}
-            <button type="button" onClick={certify} disabled={busy || remaining.length > 0}
-                className="px-3 py-1.5 rounded bg-violet-600 text-white font-bold uppercase tracking-wider disabled:bg-slate-200 disabled:text-slate-500">
-                {t('svgGenerator.certifyDraft')}
-            </button>
-        </div>
+                            </label>)}
+                        </div>
+                        <button type="button" className={`w-full ${BTN_SECONDARY}`}
+                            onClick={() => onUpdate({ elements: applyConcepts(row.elements ?? [],
+                                Object.fromEntries(issue.elements.map(e => [e.elementId, concepts[e.elementId] ?? e.suggested]))) })}>
+                            {t('svgGenerator.applyConcepts')}
+                        </button>
+                    </>}
+                    {issue.kind === 'empty' && <>
+                        {issue.performers.length > 0 && <label className="block space-y-2">
+                            <span className="block">{t('svgGenerator.issueImplicit')}</span>
+                            <select className={FIELD} value={implicit[issue.elementId] ?? ''}
+                                onChange={e => setImplicit(prev => ({ ...prev, [issue.elementId]: e.target.value }))}>
+                                <option value="">—</option>
+                                {issue.performers.map(p => <option key={p} value={p}>{p}</option>)}
+                            </select>
+                        </label>}
+                        <button type="button" className={BTN_SECONDARY} title={t('svgGenerator.removeElementTitle')}
+                            onClick={() => onUpdate(removeElement(row.elements ?? [], row.prompt ?? '', issue.elementId))}>
+                            {t('svgGenerator.removeElement')}
+                        </button>
+                    </>}
+                </li>)}
+                {issues.some(i => i.kind === 'loose' || i.kind === 'unknown') && drawable.length > 0 && <li className="p-4 space-y-2">
+                    <label htmlFor={`field-loose-target-${row.id}`} className="block">{t('svgGenerator.assignLoose')}</label>
+                    <div className="flex gap-2">
+                        <select id={`field-loose-target-${row.id}`} className={FIELD} value={looseTarget} onChange={e => setLooseTarget(e.target.value)}>
+                            <option value="">—</option>
+                            {drawable.map(id => <option key={id} value={id}>{id}</option>)}
+                        </select>
+                        <button type="button" disabled={!looseTarget} onClick={assign} className={BTN_SECONDARY}>
+                            {t('svgGenerator.assignLooseButton')}
+                        </button>
+                    </div>
+                </li>}
+            </ul>}
+            <footer className="p-4 space-y-3">
+                {issues.some(i => i.kind === 'loose' || i.kind === 'empty' || i.kind === 'unknown') && <p className="text-slate-500">{t('svgGenerator.draftFixInEditor')}</p>}
+                <p className="text-slate-500">{t('svgGenerator.draftExits')}</p>
+                <button type="button" onClick={certify} disabled={busy || structuring || remaining.length > 0}
+                    title={remaining.length > 0 ? t('svgGenerator.certifyBlocked', { count: remaining.length }) : undefined}
+                    className={`w-full ${BTN_PRIMARY}`}>
+                    {t('svgGenerator.certifyDraft')}
+                </button>
+                <div className="flex flex-wrap gap-2">
+                    {onRetry && <button type="button" onClick={onRetry} disabled={busy || structuring} title={t('svgGenerator.retryStructureTitle')}
+                        className={`flex-1 ${BTN_SECONDARY}`}>
+                        {t('svgGenerator.retryStructure')}
+                    </button>}
+                    <button type="button" onClick={onDiscard} disabled={busy || structuring} className={`flex-1 ${BTN_DESTRUCTIVE}`}>
+                        {t('svgGenerator.discardDraft')}
+                    </button>
+                </div>
+            </footer>
+        </section>
     );
 }

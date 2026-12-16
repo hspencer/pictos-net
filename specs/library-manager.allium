@@ -174,7 +174,7 @@ entity Backup {
 
 config {
     duplicate_suffix: String = " (copia)"
-    import_suffix: String = " (importada)"
+    import_suffix: String = " (importada)"  -- both suffixes follow the interface language
     backup_filename_prefix: String = "PICTOS-Libraries-"
     phrase_import_fallback_name: String = "Mi librería"
     storage_warning_ratio: Decimal = 0.8
@@ -391,6 +391,22 @@ rule ImportLibrary {
         -- ReplaceLibraryFromGraphDump.
 }
 
+rule OpenPublishedLibrary {
+    when: PublishedLibraryRequested(app, published)
+    requires: published.is_valid
+    ensures: PublishedLibraryOpened(app, published)
+
+    @guidance
+        -- "Abrir en Pictos" in librerias.pictos.net links to
+        -- pictos.net/?lib=<public JSON URL>. Only /files/<uuid>.json of
+        -- librerias.pictos.net or libraries.pictos.net is accepted. The first
+        -- visit imports it as ImportLibrary does and remembers its source URL;
+        -- later visits reopen that local copy, edits included, without
+        -- fetching again: republished changes do not reach existing copies.
+        -- The parameter leaves the address, so a reload does not repeat it.
+        -- A failure is shown in a dialog as well as in the log.
+}
+
 rule RejectInvalidImport {
     when: ImportLibraryRequested(app, file)
     requires: not file.is_valid
@@ -535,6 +551,7 @@ surface LibraryHomeScreen {
         DeleteLibraryConfirmed(visitor, library)
         BackupRequested(home) when home.backup_enabled
         ImportLibraryRequested(visitor, file)
+        PublishedLibraryRequested(visitor, published)
         HomePhraseImportRequested(visitor, file)
         TemplateLoadRequested(visitor, template)
 

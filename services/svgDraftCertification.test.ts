@@ -76,3 +76,16 @@ test('an element that is not drawn can be removed from the composition, keeping 
     assert.ok(!JSON.stringify(elements).includes('cocina_casa'));
     assert.match(prompt, /en la cocina casa, con la 'mesa'/);
 });
+
+test('loose shapes and stale groups can be assigned to one element from the checklist, keeping their transforms', async () => {
+    const { assignLoose } = await import('./svgDraftCertification.ts');
+    const vaso = certified.match(/<g id="vaso"[^>]*>([\s\S]*?)<\/g>/)!;
+    const broken = asDraft(certified.replace(vaso[0],
+        `<g id="vaso" role="group" tabindex="0" aria-label="Vaso" data-concept="Object"></g><g transform="translate(5 5)">${vaso[1]}</g><g id="mesa" data-concept="Object"><path d="M0 0h1v1z"/></g>`));
+    assert.deepEqual(draftIssues(row(), broken).map(i => i.kind).sort(), ['empty', 'loose', 'unknown']);
+    const fixed = assignLoose(row(), broken, 'vaso');
+    assert.deepEqual(draftIssues(row(), fixed), []);
+    assert.match(fixed, /<g id="vaso"[^>]*>\s*<g transform="translate\(5 5\)">/);
+    assert.doesNotMatch(fixed, /id="mesa"/);
+    assert.ok(assertValidSVG(certifyDraft(row(), fixed)));
+});

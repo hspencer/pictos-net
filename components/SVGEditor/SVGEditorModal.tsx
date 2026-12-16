@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X, Undo, Redo, Download, ZoomIn, ZoomOut, Maximize2, Palette, Scan, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { X, Undo, Redo, Download, ZoomIn, ZoomOut, Maximize2, ScanSearch, Scan, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useSVGEditorStore } from '../../stores/svgEditorStore';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
@@ -7,10 +7,7 @@ import SemanticTree from './SemanticTree';
 import SVGCanvas from './SVGCanvas';
 import { StylePanel } from './StylePanel';
 import { SelectionToolbar } from './SelectionToolbar';
-import type { StyleDefinition } from '../../lib/style-editor/lib/types';
-import type { GlobalConfig } from '../../types';
-import { StyleEditor } from '../PictoForge/StyleEditor';
-import { convertInlineAttrsToCssRules, citedClassNames, styleIsCited, parseCssToStyleDefinitions, getSvgStyleText } from '../../utils/styleUtils';
+import { convertInlineAttrsToCssRules } from '../../utils/styleUtils';
 import { bakeDocumentTransforms } from './editor/geometry';
 import { handleToolbarKeyDown } from './editor/toolbarKeydown';
 
@@ -85,12 +82,7 @@ interface SVGEditorModalProps {
     utterance: string;
     /** Resolves to an error message when the save did not land as intended. */
     onSave: (svg: string) => void | string | null | Promise<void | string | null>;
-    styleDefs?: StyleDefinition[];
     svgSource?: 'raw' | 'structured' | 'draft' | null;
-    config?: GlobalConfig;
-    onUpdateConfig?: (config: GlobalConfig) => void;
-    /** Classes the library's other pictograms cite (this row excluded). */
-    classesInUse?: Set<string>;
 }
 
 export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
@@ -99,18 +91,12 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
     initialSvg,
     utterance,
     onSave,
-    styleDefs = [],
     svgSource = null,
-    config,
-    onUpdateConfig,
-    classesInUse,
 }) => {
     const { t } = useTranslation();
     const { dialogProps } = useDialogA11y({ isOpen, onClose, label: t('svg.editor') });
     const [currentSvg, setCurrentSvg] = useState(initialSvg);
     const loadSVG = useSVGEditorStore(state => state.loadSVG);
-    const setStyles = useSVGEditorStore(state => state.setStyles);
-    const applyLibraryChanges = useSVGEditorStore(state => state.applyLibraryChanges);
     const setSvgSource = useSVGEditorStore(state => state.setSvgSource);
     const svgDocument = useSVGEditorStore(state => state.svgDocument);
     const undo = useSVGEditorStore(state => state.undo);
@@ -120,10 +106,11 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
     const hasUndo = historyIndex > 0;
     const hasRedo = historyIndex < historyLength - 1;
     const reset = useSVGEditorStore(state => state.reset);
-    const [showStyleEditor, setShowStyleEditor] = useState(false);
     const viewport = useSVGEditorStore(state => state.viewport);
     const zoomIn = useSVGEditorStore(state => state.zoomIn);
     const zoomOut = useSVGEditorStore(state => state.zoomOut);
+    const zoomWindowArmed = useSVGEditorStore(state => state.zoomWindowArmed);
+    const setZoomWindowArmed = useSVGEditorStore(state => state.setZoomWindowArmed);
     const zoomToFit = useSVGEditorStore(state => state.zoomToFit);
     const styleDefinitions = useSVGEditorStore(state => state.styleDefinitions);
     const outlineMode = useSVGEditorStore(state => state.outlineMode);
@@ -131,31 +118,6 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
     const dismissSemanticRefusal = useSVGEditorStore(state => state.dismissSemanticRefusal);
     const toggleOutlineMode = useSVGEditorStore(state => state.toggleOutlineMode);
 
-    // Classes created, edited or removed in the editor are library classes:
-    // they land in this library's palette (config.svgStyleDefs). In use =
-    // cited by another pictogram of the library or by this document.
-    const libraryStyles = config?.svgStyleDefs ?? styleDefs;
-    const setLibraryPalette = useSVGEditorStore(state => state.setLibraryPalette);
-    const classesInUseHere = React.useMemo(() => {
-        if (!classesInUse) return undefined;
-        const out = new Set(classesInUse);
-        citedClassNames(svgDocument ?? '').forEach(c => out.add(c));
-        return out;
-    }, [classesInUse, svgDocument]);
-    useEffect(() => {
-        if (!config || !onUpdateConfig) { setLibraryPalette(null); return; }
-        const styles = config.svgStyleDefs ?? styleDefs;
-        const inUse = classesInUseHere ?? citedClassNames(svgDocument ?? '');
-        setLibraryPalette({
-            save: (style) => {
-                const same = (s: StyleDefinition) => s.id === style.id || s.selectors[0] === style.selectors[0];
-                onUpdateConfig({ ...config, svgStyleDefs: styles.some(same) ? styles.map(s => (same(s) ? style : s)) : [...styles, style] });
-            },
-            remove: (styleId) => onUpdateConfig({ ...config, svgStyleDefs: styles.filter(s => s.id !== styleId) }),
-            isInUse: (style) => styleIsCited(style, inUse),
-        });
-        return () => setLibraryPalette(null);
-    }, [config, onUpdateConfig, styleDefs, classesInUseHere, svgDocument, setLibraryPalette]);
 
     // Track which toolbar item is active for roving tabindex
     const toolbarRef = useRef<HTMLDivElement>(null);
@@ -180,26 +142,10 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
                 // Raw SVG: skip library style injection, keep inline fills sacred
                 loadSVG(svg, undefined, true);
             } else {
-                // Structured SVG: full pipeline with library styles
-                if (styleDefs.length > 0) {
-                    setStyles(styleDefs);
-                }
+                // Structured SVG: the document's classes are translated to the
+                // atomic framework and its <style> rebuilt from them (loadSVG).
                 const cleanedSvg = convertInlineAttrsToCssRules(svg);
                 loadSVG(cleanedSvg);
-                // The document's own rules win for its classes (loadSVG); the
-                // classes the library palette lacks join it, so other pictograms
-                // can cite them. A class the palette defines differently stays a
-                // local variant: overwriting it would restyle the library.
-                // Without a palette of its own the library uses the canonical
-                // sheet, which already has these classes.
-                const palette = config?.svgStyleDefs;
-                if (palette && onUpdateConfig) {
-                    const known = new Set(palette.flatMap(st => st.selectors));
-                    const missing = parseCssToStyleDefinitions(getSvgStyleText(cleanedSvg))
-                        .map(st => ({ ...st, selectors: st.selectors.filter(sel => !known.has(sel)) }))
-                        .filter(st => st.selectors.length > 0);
-                    if (missing.length) onUpdateConfig({ ...config, svgStyleDefs: [...palette, ...missing] });
-                }
             }
         }
 
@@ -342,7 +288,7 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
                             <PanelRightClose size={16} aria-hidden="true" />
                         </button>
                     </div>
-                    <StylePanel styleDefs={libraryStyles} svgSource={svgSource === 'draft' ? 'raw' : svgSource} />
+                    <StylePanel styleDefs={styleDefinitions} svgSource={svgSource === 'draft' ? 'raw' : svgSource} />
                 </aside>
             ) : (
                 <button
@@ -437,6 +383,21 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
                             <ZoomIn size={16} aria-hidden="true" />
                         </button>
                         <button
+                            onClick={() => setZoomWindowArmed(!zoomWindowArmed)}
+                            className={`p-2 transition-colors border-l border-slate-600 ${
+                                zoomWindowArmed
+                                    ? 'text-amber-900 bg-amber-400'
+                                    : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                            }`}
+                            title={t('svgEditor.zoomWindow')}
+                            aria-label={t('svgEditor.zoomWindow')}
+                            aria-pressed={zoomWindowArmed}
+                            data-toolbar-item
+                            tabIndex={-1}
+                        >
+                            <ScanSearch size={16} aria-hidden="true" />
+                        </button>
+                        <button
                             onClick={handleZoomFit}
                             className={`p-2 transition-colors rounded-r-md border-l border-slate-600 ${
                                 viewport.fitMode
@@ -452,36 +413,23 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
                         </button>
                     </div>
 
-                    {/* Outline mode toggle */}
+                    {/* Outline mode toggle — same control as the tracer's "Contorno" */}
                     <button
                         onClick={toggleOutlineMode}
-                        className={`p-2 transition-colors rounded-md border border-slate-600 bg-slate-700/50 ${
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors ${
                             outlineMode
-                                ? 'text-amber-400 bg-amber-500/20 hover:bg-amber-500/30'
-                                : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                                ? 'bg-amber-400 text-amber-900 border-amber-400'
+                                : 'border-slate-600 bg-slate-700/50 text-slate-300 hover:text-white hover:bg-slate-700'
                         }`}
-                        title={t('svgEditor.outlineMode')}
-                        aria-label={t('svgEditor.outlineMode')}
+                        title={t('svgEditor.outlineModeTooltip')}
                         aria-pressed={outlineMode}
                         data-toolbar-item
                         tabIndex={-1}
                     >
-                        <Scan size={16} aria-hidden="true" />
+                        <Scan size={14} aria-hidden="true" />
+                        {t('vectorizer.outline')}
                     </button>
 
-                    {/* Style Editor */}
-                    {config && onUpdateConfig && (
-                        <button
-                            onClick={() => setShowStyleEditor(true)}
-                            className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors rounded-md border border-slate-600 bg-slate-700/50"
-                            title={t('styleEditor.title')}
-                            aria-label={t('styleEditor.title')}
-                            data-toolbar-item
-                            tabIndex={-1}
-                        >
-                            <Palette size={16} aria-hidden="true" />
-                        </button>
-                    )}
 
                     {/* Export */}
                     <button
@@ -507,21 +455,6 @@ export const SVGEditorModal: React.FC<SVGEditorModalProps> = ({
                 </div>
             </header>
 
-            {/* Style Editor overlay (z-[60] sits above svg-editor z-50) */}
-            {showStyleEditor && config && onUpdateConfig && (
-                <StyleEditor
-                    config={config}
-                    classesInUse={classesInUseHere}
-                    onUpdateConfig={(newConfig) => {
-                        onUpdateConfig(newConfig);
-                        // Only the classes edited in the palette reach this
-                        // document; the rest keep the document's own rules.
-                        const before = new Set((config.svgStyleDefs ?? []).map(st => JSON.stringify(st)));
-                        applyLibraryChanges((newConfig.svgStyleDefs ?? []).filter(st => !before.has(JSON.stringify(st))));
-                    }}
-                    onClose={() => setShowStyleEditor(false)}
-                />
-            )}
         </div>
     );
 };

@@ -69,7 +69,6 @@ La arquitectura técnica completa (vistas, servicios, funciones del servidor, es
 | `geoContext` | 1, 4 | Región geográfica, para el análisis y los metadatos de accesibilidad |
 | `domainContext` | 1, 2 | Dominio semántico de la librería (p. ej. "hospital", "trámites escolares") |
 | `visualStylePrompt` | 3 | Descripción del estilo visual que se agrega al prompt de imagen |
-| `svgStyleDefs`, `svgKeyframes` | 4 | Clases CSS y animaciones del SVG estructurado |
 | `comprenderModel`, `componerModel`, `generationModel`, `phase5Model` | 1, 2, 3, 4 | Modelo por fase; si se omite, la librería sigue el modelo por defecto del catálogo |
 | `credits`, `license` | — | Autoría y licencia de la librería |
 | `recording` | — | Registro de las ediciones por fila, para investigación |
@@ -181,6 +180,7 @@ Ver [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) para instrucciones completas.
 | [docs/CONTROLES_DE_EXPERTICIA.md](./docs/CONTROLES_DE_EXPERTICIA.md) | La pregunta de investigación cruzada con los controles de cada momento |
 | [research/README.md](./research/README.md) | Estudios y benchmarks: portada, cómo verlos y cómo repetirlos |
 | [docs/ESTRUCTURAR.md](./docs/ESTRUCTURAR.md) | Fase 4 por dentro: detección, regiones, ensamblado, certificación |
+| [docs/ESTRUCTURAR_ESCENARIOS.md](./docs/ESTRUCTURAR_ESCENARIOS.md) | Fase 4 en uso: escenarios, acciones y caminos hacia el SVG certificado |
 | [docs/BENCHMARK_MODELOS_2026-11.md](./docs/BENCHMARK_MODELOS_2026-11.md) | Evidencia de la elección de modelos |
 | [docs/API_V1.md](./docs/API_V1.md) | API de máquina v1 |
 | [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) | Guía de desarrollo, esquemas canónicos, i18n |
@@ -196,7 +196,7 @@ Ver [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) para instrucciones completas.
 |---|---|
 | [docs/UI_MAP.md](./docs/UI_MAP.md) | Mapa estructural de la UI: todos los IDs semánticos |
 | [docs/UI_CONVENTIONS.md](./docs/UI_CONVENTIONS.md) | Convenciones de diseño: colores, tipografía, z-index |
-| [docs/CSS_STYLING_ARCHITECTURE.md](./docs/CSS_STYLING_ARCHITECTURE.md) | Modelo de dos niveles para estilos SVG (clases + overrides locales) |
+| [docs/CSS_STYLING_ARCHITECTURE.md](./docs/CSS_STYLING_ARCHITECTURE.md) | Framework atómico de clases SVG y overrides locales |
 | [docs/WCAG_ROADMAP.md](./docs/WCAG_ROADMAP.md) | Estado de conformidad WCAG 2.1 AA y roadmap de accesibilidad |
 
 ## Comunidad

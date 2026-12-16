@@ -123,6 +123,62 @@ export const INITIAL_KEYFRAMES: KeyframeDefinition[] = [
     ],
   },
 
+  {
+    id: generateId(),
+    name: 'kf-gesture-u',
+    keyframes: `0% { translate: 0 0; opacity: 1; }
+  60% { translate: 0 calc(var(--kf-gesture-u-dist, 30) * -1px); opacity: 1; }
+  100% { translate: 0 calc(var(--kf-gesture-u-dist, 30) * -1.667px); opacity: 0; }`,
+    description: 'Gesture up (rising)',
+    parameters: [
+      { variable: '--kf-gesture-u-dist', label: 'Distancia', min: 5, max: 80, default: 30, unit: 'px' },
+    ],
+  },
+  {
+    id: generateId(),
+    name: 'kf-gesture-ur',
+    keyframes: `0% { translate: 0 0; opacity: 1; }
+  60% { translate: calc(var(--kf-gesture-ur-dist, 30) * 0.707px) calc(var(--kf-gesture-ur-dist, 30) * -0.707px); opacity: 1; }
+  100% { translate: calc(var(--kf-gesture-ur-dist, 30) * 1.179px) calc(var(--kf-gesture-ur-dist, 30) * -1.179px); opacity: 0; }`,
+    description: 'Gesture up-right (diagonal exit)',
+    parameters: [
+      { variable: '--kf-gesture-ur-dist', label: 'Distancia', min: 5, max: 80, default: 30, unit: 'px' },
+    ],
+  },
+  {
+    id: generateId(),
+    name: 'kf-gesture-ul',
+    keyframes: `0% { translate: 0 0; opacity: 1; }
+  60% { translate: calc(var(--kf-gesture-ul-dist, 30) * -0.707px) calc(var(--kf-gesture-ul-dist, 30) * -0.707px); opacity: 1; }
+  100% { translate: calc(var(--kf-gesture-ul-dist, 30) * -1.179px) calc(var(--kf-gesture-ul-dist, 30) * -1.179px); opacity: 0; }`,
+    description: 'Gesture up-left (diagonal exit)',
+    parameters: [
+      { variable: '--kf-gesture-ul-dist', label: 'Distancia', min: 5, max: 80, default: 30, unit: 'px' },
+    ],
+  },
+  {
+    id: generateId(),
+    name: 'kf-gesture-dr',
+    keyframes: `0% { translate: 0 0; opacity: 1; }
+  60% { translate: calc(var(--kf-gesture-dr-dist, 30) * 0.707px) calc(var(--kf-gesture-dr-dist, 30) * 0.707px); opacity: 1; }
+  100% { translate: calc(var(--kf-gesture-dr-dist, 30) * 1.179px) calc(var(--kf-gesture-dr-dist, 30) * 1.179px); opacity: 0; }`,
+    description: 'Gesture down-right (diagonal exit)',
+    parameters: [
+      { variable: '--kf-gesture-dr-dist', label: 'Distancia', min: 5, max: 80, default: 30, unit: 'px' },
+    ],
+  },
+  {
+    id: generateId(),
+    name: 'kf-gesture-dl',
+    keyframes: `0% { translate: 0 0; opacity: 1; }
+  60% { translate: calc(var(--kf-gesture-dl-dist, 30) * -0.707px) calc(var(--kf-gesture-dl-dist, 30) * 0.707px); opacity: 1; }
+  100% { translate: calc(var(--kf-gesture-dl-dist, 30) * -1.179px) calc(var(--kf-gesture-dl-dist, 30) * 1.179px); opacity: 0; }`,
+    description: 'Gesture down-left (diagonal exit)',
+    parameters: [
+      { variable: '--kf-gesture-dl-dist', label: 'Distancia', min: 5, max: 80, default: 30, unit: 'px' },
+    ],
+  },
+
   // Scale & presence
   {
     id: generateId(),

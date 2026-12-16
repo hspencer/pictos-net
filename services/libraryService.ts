@@ -4,19 +4,19 @@
  * localStorage CRUD for the multi-library system, plus the media helpers that
  * pair it with IndexedDB. No React hooks — safe to call from anywhere.
  *
- * Row metadata lives in localStorage; bitmap, rawSvg and structuredSvg live in
+ * Row metadata lives in IndexedDB (library_rows); bitmap, rawSvg and structuredSvg live in
  * IndexedDB keyed by (libraryId, rowId). Every operation that copies a library
  * out of or into storage (export, backup, import, duplicate) carries both.
  *
  * Storage key layout:
  *   pictonet_libraries          — LibraryMeta[]  (index)
  *   pictonet_active_lib         — string          (active library id)
- *   pictonet_lib_{id}_meta      — RowData[]       (rows without binaries)
  *   pictonet_lib_{id}_config    — GlobalConfig
  *   pictonet_lib_{id}_seqs      — Sequence[]
  *   pictonet_lib_{id}_boards    — Board[]
  *
  * Legacy keys (read-only, only used by migration):
+ *   pictonet_lib_{id}_meta      — RowData[]       (moved to IndexedDB on start)
  *   pictonet_v19_storage        — old single-library RowData[]
  *   pictonet_v19_config         — old single-library GlobalConfig
  */
@@ -26,6 +26,11 @@ import type { RowData, GlobalConfig, LibraryMeta, Sequence, Board } from '../typ
 import { DEFAULT_NLU_MODEL, DEFAULT_GENERATION_MODEL, DEFAULT_PHASE5_MODEL } from '../types';
 import { rekeyBoardsForLibrary } from './libraryTransferService';
 import * as IndexedDBService from './indexedDBService';
+import { translations } from '../locales';
+import { getLocale } from '../hooks/useTranslation';
+
+/** Names given to new libraries, in the interface language. */
+const names = () => translations[getLocale()].libraryNames;
 
 // ── Storage keys ────────────────────────────────────────────────────────────
 
@@ -107,7 +112,7 @@ export function createLibrary(name: string, initialConfig?: Partial<GlobalConfig
     name,
   };
   localStorage.setItem(libConfigKey(id), JSON.stringify(config));
-  localStorage.setItem(libMetaKey(id), JSON.stringify([]));
+  rowCache.set(id, []);
   localStorage.setItem(libSeqsKey(id), JSON.stringify([]));
   localStorage.setItem(libBoardsKey(id), JSON.stringify([]));
 
@@ -127,6 +132,8 @@ export function deleteLibrary(id: string): void {
   saveLibraryIndex(index);
 
   // Remove all scoped keys for this library
+  rowCache.delete(id);
+  IndexedDBService.deleteLibraryRows(id).catch(() => {});
   localStorage.removeItem(libMetaKey(id));
   localStorage.removeItem(libConfigKey(id));
   localStorage.removeItem(libSeqsKey(id));
@@ -144,14 +151,14 @@ export function deleteLibrary(id: string): void {
 export async function duplicateLibrary(sourceId: string): Promise<LibraryMeta> {
   const index = getLibraryIndex();
   const source = index.find(l => l.id === sourceId);
-  const sourceName = source?.name ?? 'Librería';
+  const sourceName = source?.name ?? names().untitled;
 
   const rows = await getLibraryRowsWithMedia(sourceId);
   const config = getLibraryConfig(sourceId);
   const seqs = getLibrarySequences(sourceId);
   const boards = getLibraryBoards(sourceId);
 
-  const newMeta = createLibrary(`${sourceName} (copia)`, config ?? undefined);
+  const newMeta = createLibrary(`${sourceName} (${names().copy})`, config ?? undefined);
 
   // Overwrite with proper data (createLibrary already wrote empty rows/seqs/boards)
   saveLibraryRows(newMeta.id, rows);
@@ -169,18 +176,58 @@ export async function duplicateLibrary(sourceId: string): Promise<LibraryMeta> {
 
 // ── Row data ─────────────────────────────────────────────────────────────────
 
-export function getLibraryRows(id: string): RowData[] {
-  try {
-    const raw = localStorage.getItem(libMetaKey(id));
-    if (!raw) return [];
-    return JSON.parse(raw) as RowData[];
-  } catch {
-    return [];
+// Row metadata lives in IndexedDB; this cache keeps reads synchronous for the
+// callers that switch libraries in one React batch. Filled by hydrateLibraryRows()
+// before the app reads any library.
+// Opening a library re-reads its record (loadLibraryRows): another tab may have written it.
+const rowCache = new Map<string, RowData[]>();
+let rowsHydrated = false;
+
+/** Load every library's rows from IndexedDB and move any left in localStorage. */
+export async function hydrateLibraryRows(): Promise<void> {
+  const stored = await IndexedDBService.getAllLibraryRows();
+  for (const [id, rows] of stored) rowCache.set(id, rows as RowData[]);
+  const known = new Set(getLibraryIndex().map(l => l.id));
+  const legacyKeys = Object.keys(localStorage).filter(k => /^pictonet_lib_.+_meta$/.test(k));
+  for (const key of legacyKeys) {
+    const id = key.slice('pictonet_lib_'.length, -'_meta'.length);
+    if (known.has(id) && !rowCache.has(id)) {
+      let rows: RowData[];
+      try { rows = JSON.parse(localStorage.getItem(key) || '[]'); } catch { continue; }
+      await IndexedDBService.putLibraryRows(id, rows);
+      rowCache.set(id, rows);
+    }
+    localStorage.removeItem(key); // migrated, or orphaned by a deleted library
   }
+  rowsHydrated = true;
+}
+
+export function getLibraryRows(id: string): RowData[] {
+  return rowCache.get(id) ?? [];
+}
+
+/**
+ * Rows of one library as stored now. Throws when they cannot be read, or when the
+ * library is listed with pictograms but has no record: opening it as empty would
+ * make the next save overwrite what is there.
+ */
+export async function loadLibraryRows(id: string): Promise<RowData[]> {
+  if (!rowsHydrated) await hydrateLibraryRows();
+  const stored = await IndexedDBService.getLibraryRows(id);
+  if (stored) rowCache.set(id, stored as RowData[]);
+  else if (!rowCache.has(id) && getLibraryIndex().find(l => l.id === id)?.pictogramCount) {
+    throw new Error(`no stored rows for library ${id}`);
+  }
+  return getLibraryRows(id);
 }
 
 export function saveLibraryRows(id: string, rows: RowData[]): void {
-  localStorage.setItem(libMetaKey(id), JSON.stringify(stripBinaryFields(rows)));
+  const meta = stripBinaryFields(rows);
+  rowCache.set(id, meta);
+  // Never persist before hydration: an empty cache would overwrite stored rows.
+  if (!rowsHydrated) { console.error('[library] rows not loaded from IndexedDB; save skipped'); return; }
+  IndexedDBService.putLibraryRows(id, meta)
+    .catch(err => console.error(`[library] could not save rows of ${id}`, err));
 }
 
 // ── Media (IndexedDB) ────────────────────────────────────────────────────────
@@ -297,6 +344,15 @@ export async function exportLibraryJson(id: string): Promise<string> {
   }, null, 2);
 }
 
+/**
+ * Canonical URL of a library published in librerias.pictos.net, or null.
+ * `?lib=` arrives from any link on the web, so only catalogue files are accepted.
+ */
+export function publishedLibraryUrl(value: string): string | null {
+  const match = /^https:\/\/(?:librerias|libraries)\.pictos\.net(\/files\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json)$/i.exec(value);
+  return match && `https://librerias.pictos.net${match[1].toLowerCase()}`;
+}
+
 export async function importLibraryJson(json: string): Promise<LibraryMeta> {
   const data = JSON.parse(json) as {
     name?: string;
@@ -309,8 +365,8 @@ export async function importLibraryJson(json: string): Promise<LibraryMeta> {
   };
 
   const existingNames = new Set(getLibraryIndex().map(l => l.name));
-  const baseName = data.name || (data.config as any)?.name || 'Librería importada';
-  const name = existingNames.has(baseName) ? `${baseName} (importada)` : baseName;
+  const baseName = data.name || (data.config as any)?.name || names().importedLibrary;
+  const name = existingNames.has(baseName) ? `${baseName} (${names().imported})` : baseName;
 
   const meta = createLibrary(name, data.config);
 
@@ -374,7 +430,7 @@ export function migrateFromSingleLibrary(): LibraryMeta {
     if (raw) legacyConfig = JSON.parse(raw) as Partial<GlobalConfig>;
   } catch { /* ignore */ }
 
-  const name = (legacyConfig as GlobalConfig).name || 'Mi librería';
+  const name = (legacyConfig as GlobalConfig).name || names().mine;
   const meta = createLibrary(name, legacyConfig);
 
   saveLibraryRows(meta.id, legacyRows);

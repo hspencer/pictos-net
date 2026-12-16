@@ -25,7 +25,8 @@
  */
 
 import type { NLUData, VisualElement, GlobalConfig, StructuringMapping, StructuringGroup, MergedPath, SvgStructureDiagnostic } from '../types';
-import { SVG_STYLESHEET } from './svgStyles';
+import { FRAMEWORK_STYLES, legacyPaletteCss, translateLegacyClasses } from './svgFramework';
+import { INITIAL_KEYFRAMES } from '../lib/style-editor/lib/keyframeConstants';
 import { generateCssString } from '../lib/style-editor/lib/utils/cssGenerator';
 import { callStructuringModel, extractToolUse, callDetectEntities } from './aiClient';
 import type { ClaudeResponse, EntityDetection } from './aiClient';
@@ -48,12 +49,21 @@ const MARK_RENDER_SIZE = 800;
 
 // ─── Public helpers ──────────────────────────────────────────────────────────
 
-export const generateStylesheet = (config: GlobalConfig): string => {
-    if (config.svgStyleDefs && config.svgStyleDefs.length > 0) {
-        return generateCssString(config.svgStyleDefs, config.svgKeyframes ?? []);
-    }
-    return SVG_STYLESHEET;
-};
+/**
+ * Palette the vision model reasons with: colour roles named as the old
+ * composite classes (k, f, accent…). The assembled SVG never keeps them:
+ * withFrameworkCss translates them to atomic classes.
+ */
+export const generateStylesheet = (_config?: GlobalConfig): string => legacyPaletteCss();
+
+/** Framework CSS of every class (and keyframes) the body cites, after translating legacy classes. */
+function withFrameworkCss(body: string): { body: string; css: string } {
+    const atomic = translateLegacyClasses(body);
+    const used = new Set<string>();
+    for (const m of atomic.matchAll(/\sclass="([^"]*)"/g)) m[1].split(/\s+/).filter(Boolean).forEach(c => used.add(c));
+    return { body: atomic, css: buildFilteredCSS(FRAMEWORK_CSS, used) };
+}
+const FRAMEWORK_CSS = `${generateCssString(FRAMEWORK_STYLES, INITIAL_KEYFRAMES)}\n\ng[role="group"]:focus {\n  outline: 2px solid #0066cc;\n  outline-offset: 2px;\n}`;
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -571,6 +581,17 @@ function guessConceptFromId(id: string): string {
     if (lower.startsWith('objeto') || lower.startsWith('object') || lower.startsWith('cosa')) return 'Object';
     if (lower.startsWith('contexto') || lower.startsWith('context') || lower.startsWith('escenario') || lower.startsWith('fondo')) return 'Context';
     return 'Element';
+}
+
+/** Copy of the tree with every missing concept filled by the id guess. Elements
+ *  added by hand carry none until a person picks one, but the phase 2 contract
+ *  requires it; the stored tree stays untouched. */
+export function withGuessedConcepts(elements: VisualElement[]): VisualElement[] {
+    return elements.map(el => ({
+        ...el,
+        concept: el.concept ?? guessConceptFromId(el.id) as VisualElement['concept'],
+        ...(el.children ? { children: withGuessedConcepts(el.children) } : {}),
+    }));
 }
 
 function flattenElements(elements: VisualElement[], parentId: string | null = null): NodeInfo[] {
@@ -1227,17 +1248,12 @@ export function assembleFromMapping(
         // Render top-level groups (parentId = null)
         const conceptById = buildConceptMap(input.elements);
         const topLevel = childMap.get(null) ?? [];
-        const body = topLevel
+        // Colour roles become atomic classes; only the rules they use are embedded.
+        const framed = withFrameworkCss(topLevel
             .map(g => renderGroup(g, childMap, originalPaths, pathInfoMap, conceptById))
-            .join('\n');
-
-        // CSS
-        const fullCSS = generateStylesheet(input.config);
-        const usedClasses = new Set<string>();
-        effectiveGroups.forEach(g => g.cssClass?.split(/\s+/).forEach(c => usedClasses.add(c)));
-        for (const cls of Object.values(inventory.pathClasses)) cls.split(/\s+/).filter(Boolean).forEach(c => usedClasses.add(c));
-
-        let filteredCSS = buildFilteredCSS(fullCSS, usedClasses);
+            .join('\n'));
+        const body = framed.body;
+        let filteredCSS = framed.css;
 
         // Preserve original fill rules from raw SVG
         const pathFillRules = inventory.paths
@@ -1800,12 +1816,10 @@ export async function redrawSVG(input: SVGStructureInput): Promise<SVGStructureR
         }
         const topLevel = childMap.get(null) ?? validGroups;
         const conceptById = buildConceptMap(input.elements);
-        const body = `<desc>${escapeXmlAttr(description || input.utterance)}</desc>\n` +
-            topLevel.map(g => renderRedrawGroup(g, childMap, paletteClasses, conceptById)).join('\n');
-
-        const usedClasses = new Set<string>();
-        validGroups.forEach(g => { if (paletteClasses.includes(g.cssClass)) usedClasses.add(g.cssClass); });
-        const filteredCSS = buildFilteredCSS(cssStyles, usedClasses);
+        const framed = withFrameworkCss(`<desc>${escapeXmlAttr(description || input.utterance)}</desc>\n` +
+            topLevel.map(g => renderRedrawGroup(g, childMap, paletteClasses, conceptById)).join('\n'));
+        const body = framed.body;
+        const filteredCSS = framed.css;
 
         const metadata = buildMetadataJSON(input, body, 'redraw');
         let svgContent = assembleStructuredSVG(body, input, metadata, filteredCSS, REDRAW_VIEWBOX);

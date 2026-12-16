@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronLeft, Pencil, Eye, Volume2, GripHorizontal, Settings } from 'lucide-react';
+import { ChevronLeft, Pencil, Eye, Volume2, GripHorizontal, Settings, BrainCog } from 'lucide-react';
 import { Board, BoardCell, RowData, FITZGERALD_BG } from '../types';
 import { useTranslation } from '../hooks/useTranslation';
 import { createPlayableAudioUrl, revokePlayableAudioUrl } from '../services/audioPlayback';
@@ -14,11 +14,13 @@ interface BoardEditorProps {
   onSave: (board: Board) => void;
   onBack: () => void;
   onUpdateRowAudio: (rowId: string, audio: string | undefined) => void;
+  /** Creates a library row from an utterance, starts its pipeline, returns its id. */
+  onGeneratePictogram?: (utterance: string) => string;
 }
 
 type BoardMode = 'edit' | 'use';
 
-export function BoardEditor({ board, rows, otherBoardCells, onSave, onBack, onUpdateRowAudio }: BoardEditorProps) {
+export function BoardEditor({ board, rows, otherBoardCells, onSave, onBack, onUpdateRowAudio, onGeneratePictogram }: BoardEditorProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<BoardMode>('edit');
   const [selectedCellId, setSelectedCellId] = useState<string | null>(null);
@@ -337,6 +339,16 @@ export function BoardEditor({ board, rows, otherBoardCells, onSave, onBack, onUp
                         <img src={validBitmap(row)} className="w-full h-full object-contain" alt="" />
                       </div>
                     )}
+                    {row && [row.nluStatus, row.visualStatus, row.bitmapStatus].includes('processing') && !validDownstreamSvg(row) && !validBitmap(row) && (
+                      <div
+                        className="absolute inset-0 flex items-center justify-center animate-cell-tint motion-reduce:animate-none motion-reduce:bg-violet-500/10"
+                        role="status"
+                        aria-label={t('board.generating')}
+                        title={t('board.generating')}
+                      >
+                        <BrainCog size={20} className="text-violet-600 animate-cell-beat motion-reduce:animate-none" aria-hidden="true" />
+                      </div>
+                    )}
                     {hasAudio && (
                       <div className="absolute top-0.5 right-0.5 bg-white/70 rounded-full p-0.5">
                         <Volume2 size={8} className="text-slate-600" />
@@ -381,6 +393,7 @@ export function BoardEditor({ board, rows, otherBoardCells, onSave, onBack, onUp
               allCells={[...otherBoardCells, ...cells]}
               onUpdateCell={patch => updateCell(selectedCell.id, patch)}
               onUpdateRowAudio={onUpdateRowAudio}
+              onGeneratePictogram={onGeneratePictogram}
               onClose={() => setSelectedCellId(null)}
             />
           </div>

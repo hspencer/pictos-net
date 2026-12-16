@@ -69,7 +69,6 @@ Which controls do communication professionals need to define and express their e
 | `geoContext` | 1, 4 | Geographic region, for the analysis and accessibility metadata |
 | `domainContext` | 1, 2 | Semantic domain of the library (e.g. "hospital", "school paperwork") |
 | `visualStylePrompt` | 3 | Visual style description added to the image prompt |
-| `svgStyleDefs`, `svgKeyframes` | 4 | CSS classes and animations of the structured SVG |
 | `comprenderModel`, `componerModel`, `generationModel`, `phase5Model` | 1, 2, 3, 4 | Model per phase; when omitted, the library follows the catalog default |
 | `credits`, `license` | — | Authorship and licence of the library |
 | `recording` | — | Per-row edit log, for research |
@@ -183,6 +182,7 @@ Most technical documents are in Spanish.
 | [docs/CONTROLES_DE_EXPERTICIA.md](./docs/CONTROLES_DE_EXPERTICIA.md) | The research question crossed with the controls of each moment |
 | [research/README.md](./research/README.md) | Studies and benchmarks: index, how to view and rerun them (Spanish) |
 | [docs/ESTRUCTURAR.md](./docs/ESTRUCTURAR.md) | Phase 4 inside: detection, regions, assembly, certification |
+| [docs/ESTRUCTURAR_ESCENARIOS.md](./docs/ESTRUCTURAR_ESCENARIOS.md) | Phase 4 in use: scenarios, actions and paths to the certified SVG (Spanish) |
 | [docs/BENCHMARK_MODELOS_2026-11.md](./docs/BENCHMARK_MODELOS_2026-11.md) | Evidence behind the model choices |
 | [docs/API_V1.md](./docs/API_V1.md) | Machine API v1 |
 | [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) | Development guide, canonical schemas, i18n |
@@ -198,7 +198,7 @@ Most technical documents are in Spanish.
 |---|---|
 | [docs/UI_MAP.md](./docs/UI_MAP.md) | Structural map of the UI: all semantic IDs |
 | [docs/UI_CONVENTIONS.md](./docs/UI_CONVENTIONS.md) | Design conventions: colors, typography, z-index |
-| [docs/CSS_STYLING_ARCHITECTURE.md](./docs/CSS_STYLING_ARCHITECTURE.md) | Two-level model for SVG styles (classes + local overrides) |
+| [docs/CSS_STYLING_ARCHITECTURE.md](./docs/CSS_STYLING_ARCHITECTURE.md) | Atomic SVG class framework and local overrides |
 | [docs/WCAG_ROADMAP.md](./docs/WCAG_ROADMAP.md) | WCAG 2.1 AA compliance status and accessibility roadmap |
 
 ## Community

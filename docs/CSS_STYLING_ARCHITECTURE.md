@@ -2,11 +2,41 @@
 
 Documento técnico que describe el modelo de dos niveles para la gestión de estilos en el Editor SVG.
 
-Última actualización: 2026-11-08
+Última actualización: 2026-12-10
 
 ## Regla central
 
 **Cero atributos de presentación inline.** Ningún elemento SVG puede llevar `fill`, `stroke`, `stroke-width`, `opacity` ni `style` como atributos del elemento. Todo estilo vive en el bloque `<style>` del propio SVG.
+
+## Framework atómico
+
+Desde el 10 de diciembre de 2026 todas las librerías usan un mismo framework de clases atómicas, al estilo de Tailwind (`services/svgFramework.ts`). Cada clase fija una sola dimensión:
+
+| Dimensión | Clases |
+|---|---|
+| Relleno | `fill-{color}`, `fill-{color}-dark`, `fill-none` |
+| Color del trazo | `stroke-{color}`, `stroke-{color}-dark`, `stroke-none` |
+| Grosor | `stroke-1`, `stroke-2`, `stroke-3`, `stroke-5` (pt) |
+| Estilo de línea | `stroke-solid`, `stroke-dashed`, `stroke-dotted` |
+| Grosor fijo | `stroke-fixed` (`vector-effect: non-scaling-stroke`: el trazo no escala con el dibujo) |
+| Brillo | `glow-sky`, `glow-amber`, `glow-red`, `glow-green` |
+| Opacidad | `opacity-75`, `opacity-50`, `opacity-35`, `opacity-25` |
+| Sombra | `shadow` |
+| Animación | `anim-*`, con los gestos direccionales en ocho direcciones (`anim-gesture-r`, `-l`, `-u`, `-d`, `-ur`, `-ul`, `-dr`, `-dl`: avanzan y se desvanecen) |
+
+La paleta (`PALETTE`) es compartida por relleno y trazo; cada color tiene su tono oscuro (`red` y `red-dark`). Elegir una clase reemplaza la anterior de su dimensión (`applyClass`); `stroke-none` quita todo el trazo.
+
+El SVG certificado embebe solo las reglas de las clases que usa, y es la fuente de verdad: la fila lo muestra tal cual, sin reemplazar su `<style>`. Las librerías ya no tienen paleta propia (`svgStyleDefs`, `svgKeyframes` y `svgStyles` se eliminan al cargar una configuración) ni editor de estilos.
+
+Las clases compuestas del modelo anterior (`.k`, `.main`, `.red`, `.dashed`…) tienen una equivalencia exacta en clases atómicas (`LEGACY_CLASSES`): `.k` es `fill-black stroke-white stroke-3 stroke-fixed`. Un SVG con clases viejas se traduce al abrirlo en el editor (`translateLegacyClasses` en `loadSVG`) y queda en el framework nuevo al guardar.
+
+### Selector de estilo
+
+"Aplicar clase" abre el selector (`components/SVGEditor/StylePickerModal.tsx`):
+
+- Arriba, la frase del estilo del elemento: relleno, trazo (color, grosor, estilo, fijo), efectos y animación. Cada parte lleva a su pestaña.
+- Pestañas Relleno, Trazo, Efectos y Animación. Trazo tiene tres horizontes (Grosor, Estilo, Color), cada uno con "Sin trazo"; Grosor tiene la casilla de grosor fijo.
+- Con varios elementos seleccionados, la elección se aplica a todos en un solo paso de deshacer (`applyFrameworkClass`).
 
 ## Los dos niveles
 
@@ -15,14 +45,13 @@ El bloque `<style>` tiene dos secciones ordenadas:
 ```xml
 <style>
   /* Nivel 1 — Reglas de librería (generadas automáticamente) */
-  .main { fill: #1a1a1a; stroke: #ffffff; stroke-width: 3pt; }
-  .red  { fill: #FF3B30; stroke: #CC2D25; }
+  svg .fill-black { fill: #1a1a1a; }
+  svg .fill-red   { fill: #ef4444; }
 
   /* --- local overrides --- */
 
   /* Nivel 2 — Overrides locales por elemento (editados por el usuario) */
-  #el-abc123.red  { fill: #FF6600; }
-  #cabeza.main    { stroke: none; }
+  #el-abc123.fill-red { fill: #FF6600; }
 </style>
 ```
 
@@ -54,8 +83,8 @@ Hasta el 30 de octubre de 2026 el editor las descartaba al cargar un SVG estruct
 
 El SVG estructurado nace con este modelo ya aplicado (`services/svgStructureService.ts`):
 
-1. `generateStylesheet(config)` toma la paleta de la librería (`config.svgStyleDefs` + `config.svgKeyframes`, serializada con `generateCssString`); si la librería no tiene paleta propia, usa `SVG_STYLESHEET` de `services/svgStyles.ts`, la hoja canónica de clases semánticas (`.main`, `.secondary`, `.accent`…), utilidades de trazo, keyframes y la regla de foco.
-2. `buildFilteredCSS()` conserva solo las reglas cuyas clases usa el documento, los keyframes que esas reglas animan y, siempre, la regla `g[role="group"]:focus`.
+1. El modelo de visión razona con roles de color nombrados como las clases viejas (`generateStylesheet` devuelve `legacyPaletteCss()`: `k`, `f`, `accent`…), y el ensamblaje los acota al color medido de cada forma.
+2. `withFrameworkCss()` traduce esas clases a atómicas y `buildFilteredCSS()` conserva solo las reglas del framework que el documento usa, los keyframes que esas reglas animan y, siempre, la regla `g[role="group"]:focus`.
 3. Se agregan los colores por forma, `#id { fill: … }` bajo el comentario `/* Original path fills */`, para cada path cuyo color no venga ya de una clase, y las reglas propias del SVG de entrada bajo `/* User-defined styles */`.
 
 El modelo de visión solo asigna clases de la paleta por grupo; el prompt le prohíbe colores inline. La geometría y los colores exactos los pone el ensamblaje local.
@@ -106,25 +135,15 @@ Se ejecuta automáticamente en cada llamada a `applyUsedStylesToSvg()`:
 2. `styleIsCited()` — filtra `styleDefinitions` a solo las clases en uso
 3. Solo las clases en uso se regeneran en el bloque `<style>` nivel 1
 
-## Estilos de la librería desde el editor
+## Reglas del SVG al abrirlo
 
-Una clase creada en el editor ("Definir", "Convertir en clase" o "Definir nueva clase" en la paleta) es una clase de la librería: `saveStyleDefinition()` la aplica al documento y la escribe en la paleta de la librería abierta (`config.svgStyleDefs`). Cada clase citada tiene "Editar", que abre su definición para cambiar o agregar propiedades; el cambio se ve de inmediato en el documento y queda en la librería. Al editar se conservan los selectores, porque renombrar una clase citada dejaría huérfanos a los elementos que la citan.
+Al abrir un SVG estructurado, las reglas de clase que trae su `<style>` mandan para sus clases (`mergeStyles` en `stores/svgEditorStore.ts`): el pictograma se ve en el editor igual que en la fila. Una clase propia que no es del framework se conserva y aparece en la frase del estilo, donde se puede quitar.
 
-Una clase que ningún pictograma de la librería cita (ni el documento abierto) puede quitarse de la paleta: con la papelera en la paleta del editor, con "Eliminar" en el editor de estilos, o con "Quitar sin uso" para todas a la vez. Una clase en uso no se puede eliminar, y el editor lo explica. Esto vale también para las clases base: cada librería puede quedarse con un stock menor, toda librería nueva parte del conjunto base completo, y "Restaurar defaults" lo devuelve.
-
-### Las reglas del SVG mandan sobre la paleta
-
-Al abrir un SVG estructurado, las reglas de clase que trae su `<style>` mandan para sus clases (`mergeStyles` en `stores/svgEditorStore.ts`, desde el 12 de noviembre de 2026): el pictograma se ve en el editor igual que en la fila. Antes la paleta de la librería las reemplazaba al abrir, y el pictograma perdía, por ejemplo, el borde blanco de `.main`. Las clases que la paleta de la librería no tiene se le agregan en ese momento, en un solo cambio de configuración, y quedan disponibles para los demás pictogramas. Una clase que la paleta define con otros valores queda como variante local de ese SVG: sobrescribir la paleta cambiaría el aspecto del resto de la librería. Una librería sin paleta propia usa la hoja canónica y no recibe clases.
-
-Editar la paleta en el editor de estilos aplica al documento abierto solo las clases cambiadas (`applyLibraryChanges`); las demás conservan las reglas del SVG.
-
-`parseCssToStyleDefinitions()` lee los selectores en la forma `svg .clase` que escribe `generateCssString()`. Hasta el 12 de noviembre de 2026 solo aceptaba `.clase`, así que la primera edición borraba las clases que el SVG definía y la paleta no.
+`parseCssToStyleDefinitions()` lee los selectores en la forma `svg .clase` que escribe `generateCssString()`.
 
 ### Colores propios de cada forma
 
 Las reglas `#id { fill: … }` que escribe ESTRUCTURAR pesan más que cualquier clase. El panel las muestra como "Color propio de la forma" con un botón para quitarlas; citar una clase en esa forma también las quita, porque de lo contrario la clase no se vería. "Limpiar estilos inline" quita del elemento y de todo lo que contiene los atributos de presentación, las reglas `from-inline` y estos colores. Una forma sin clase dentro de un grupo con clase muestra en el panel que hereda la clase del grupo y permite seleccionarlo.
-
-El anfitrión (`SVGEditorModal`) instala en el store la paleta de la librería (`setLibraryPalette`: guardar, quitar y saber si una clase está en uso). App calcula las clases en uso a partir de los SVG visibles de las filas (estructurado, borrador y trazado), excluida la fila abierta, cuyo documento vivo cuenta en su lugar.
 
 ## Pipeline Cleanup (on load)
 
@@ -185,26 +204,30 @@ Si el override existe, el valor ha sido modificado respecto a la librería. El p
 | Archivo | Responsabilidad |
 |---------|----------------|
 | `utils/styleUtils.ts` | `parseOverrideRules`, `serializeOverrideRules`, `setOverrideRule`, `removeOverrideRule`, `extractLibraryRules`, `rebuildStyleBlock`, `convertInlineAttrsToCssRules` |
-| `stores/svgEditorStore.ts` | `citeClass`, `unciteClass`, `setLocalOverride`, `restoreClassToLibrary`, `getResolvedClassValues`, `cleanupInlineAttrs`; fix en `applyUsedStylesToSvg` para preservar overrides |
+| `stores/svgEditorStore.ts` | `applyFrameworkClass`, `citeClass`, `unciteClass`, `setLocalOverride`, `restoreClassToLibrary`, `getResolvedClassValues`, `cleanupInlineAttrs`; fix en `applyUsedStylesToSvg` para preservar overrides |
 | `components/SVGEditor/StylePanel.tsx` | Panel derecho: sección A (citar/descitar), sección B (overrides locales con drift detection) |
 | `components/SVGEditor/SVGEditorModal.tsx` | Llama a `convertInlineAttrsToCssRules` antes de `loadSVG` |
-| `services/svgStyles.ts` | `SVG_STYLESHEET`: hoja canónica de respaldo cuando la librería no tiene `svgStyleDefs` |
-| `services/svgStructureService.ts` | `generateStylesheet`, `buildFilteredCSS` y reglas `#id { fill }` del SVG estructurado |
+| `services/svgFramework.ts` | Framework atómico: paleta, clases por dimensión, `applyClass`, equivalencias de clases viejas, `translateLegacyClasses` |
+| `components/SVGEditor/StylePickerModal.tsx` | Selector de estilo: frase del estilo, pestañas por dimensión, varios elementos a la vez |
+| `services/svgStructureService.ts` | `generateStylesheet` (roles del modelo), `withFrameworkCss`, `buildFilteredCSS` y reglas `#id { fill }` del SVG estructurado |
 
 ## SVG resultante esperado
 
 ```xml
 <svg viewBox="0 0 500 500">
   <style>
-    .main { fill: #1a1a1a; stroke: #ffffff; stroke-width: 3pt; }
-    .red  { fill: #FF3B30; stroke: #CC2D25; stroke-width: 2; }
+    svg .fill-black { fill: #1a1a1a; }
+    svg .stroke-white { stroke: #ffffff; }
+    svg .stroke-3 { stroke-width: 3pt; }
+    svg .stroke-fixed { vector-effect: non-scaling-stroke; }
+    svg .fill-red { fill: #ef4444; }
 
     /* --- local overrides --- */
 
-    #el-abc123.red { fill: #FF6600; }
+    #el-abc123.fill-red { fill: #FF6600; }
   </style>
-  <g id="el-root" class="main">
-    <path id="el-abc123" class="red" d="M..." />
+  <g id="el-root" class="fill-black stroke-white stroke-3 stroke-fixed">
+    <path id="el-abc123" class="fill-red" d="M..." />
   </g>
 </svg>
 ```

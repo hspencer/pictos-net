@@ -225,6 +225,12 @@ export default function BoundingBox({ svgElement, elementId, containerElement, o
             const own = svgElement.querySelector(`#${CSS.escape(elementId)}`);
             if (!own || !(own === t || own.contains(t))) return;
             e.preventDefault();
+            // Double-click a shape (or a shape inside the selected group) to edit its nodes.
+            const shape = e.detail >= 2 ? t.closest('path, polygon, polyline, line') : null;
+            if (shape?.id && own.contains(shape)) {
+                useSVGEditorStore.getState().enterPathEditMode(shape.id);
+                return;
+            }
             handleMouseDown(e, 'move');
         };
         svgElement.addEventListener('mousedown', onDown);

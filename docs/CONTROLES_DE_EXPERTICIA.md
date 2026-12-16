@@ -55,8 +55,8 @@ Cada control se lee con las mismas seis preguntas:
 flowchart TD
     subgraph LIB["Nivel librería: GlobalConfig"]
         L1["Idioma y región"]
-        L2["Contexto semántico de dominio"]
-        L3["Prompt de estilo visual"]
+        L2["Contexto de uso"]
+        L3["Estilo visual"]
         L4["Clases CSS y keyframes"]
         L5["Modelo por fase"]
         L6["Autoría y licencia"]
@@ -93,7 +93,7 @@ flowchart TD
 | Enunciado | fila | texto libre | libre | marca NLU, composición e imagen | evento `utterance` |
 | Idioma | librería | selector | es-419 / en-GB | ninguna sobre filas | no |
 | Región | librería | autocompletar (Nominatim) | libre | ninguna sobre filas | no |
-| Contexto semántico de dominio | librería | texto libre | libre | ninguna sobre filas | no |
+| Contexto de uso | librería | texto libre | libre | ninguna sobre filas | no |
 | Dominio | fila | selector | enum del esquema | marca composición e imagen | evento `nlu` |
 | Acto de habla, intención | fila | selector | enum del esquema, con los valores en inglés | ídem | evento `nlu` |
 | Forma lógica, pragmática | fila | un campo de texto por clave | el esquema define enums; la interfaz ofrece texto libre | ídem | evento `nlu` |
@@ -147,7 +147,7 @@ flowchart TD
 
 | Control | Nivel | Forma | Propagación | Huella |
 |---|---|---|---|---|
-| Prompt de estilo visual | librería | texto libre; presets en la bienvenida | ninguna sobre filas | no |
+| Estilo visual | librería | texto libre; presets en la bienvenida | ninguna sobre filas | no |
 | Editor de estilos | librería | clases CSS y keyframes: crear, editar, borrar si no están en uso | se aplica al estructurar; no actualiza SVG existentes | no |
 | Modelo de PRODUCIR | librería | selector del catálogo | ofrece regenerar las filas hechas con otro modelo | la fila guarda su modelo |
 | Calidad OpenAI, estilo Recraft | librería | selector, texto libre | ninguna | no |

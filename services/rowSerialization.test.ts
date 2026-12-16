@@ -117,3 +117,12 @@ test('loading repairs NLU silently and safely: originals kept, media untouched, 
   assert.equal(typeof encoded.NLU, 'string');
   assert.equal(JSON.parse(encoded.NLU as string).visual_guidelines.temporal, 'immediate');
 });
+
+test('image evidence survives a reload; a malformed one is set aside, not rendered', () => {
+  const imageRequest = { prompt: 'p', promptStale: true, createdAt: '2026-12-12T00:00:00.000Z' };
+  const kept = sanitizeRow({ id: 'a', UTTERANCE: 'x', promptStale: true, imageRequest });
+  assert.deepEqual([kept.promptStale, kept.imageRequest], [true, imageRequest]);
+  const bad = sanitizeRow({ id: 'a', UTTERANCE: 'x', imageRequest: { prompt: {} } });
+  assert.equal(bad.imageRequest, undefined);
+  assert.deepEqual(bad.importOriginalValues?.imageRequest, { prompt: {} });
+});

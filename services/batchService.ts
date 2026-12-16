@@ -9,7 +9,7 @@
  * "generate the library overnight" mode, not a live one.
  */
 
-import type { RowData, GlobalConfig, VisualElement, OpenAIImageQuality, PhaseExecution } from '../types';
+import type { RowData, GlobalConfig, VisualElement, OpenAIImageQuality, PhaseExecution, ImageRequest } from '../types';
 import { composeGeminiPrompt } from './geminiService';
 import {
     callBatchCreate, callBatchStatus, callBatchRowResult, type BatchJobView,
@@ -126,7 +126,6 @@ export async function submitPipelineBatch(
             openaiImageQuality: config.openaiImageQuality ?? 'low',
             visualStylePrompt: config.visualStylePrompt,
             domainContext: config.domainContext,
-            svgStyleDefs: config.svgStyleDefs,
             paletteColors: (config as any).paletteColors,
         },
     });
@@ -140,6 +139,7 @@ export async function fetchPipelineBatchJob(libraryId: string): Promise<Pipeline
 export interface PipelineDrainedRow {
     phaseExecutions?: PhaseExecution[];
     generationQuality?: OpenAIImageQuality;
+    imageRequest?: ImageRequest;
     rowId: string;
     nluData?: any;
     elements?: any[];

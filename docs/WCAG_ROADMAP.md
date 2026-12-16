@@ -25,7 +25,7 @@ La revisión del 2026-03-04 marcaba P1 y P2 como completos. Al contrastarla con 
 Lo que ninguno de los dos cubre:
 
 - [ ] Las animaciones de entrada `.animate-in` + `fade-in`, `zoom-in-95`, `slide-in-from-*` de `styles/animations.css` (modales, paneles, listas). `animations.css` no tiene media query de movimiento reducido.
-- [ ] Las animaciones CSS dentro de los SVG estructurados (`svgKeyframes`, clases animadas de `services/svgStyles.ts`): no respetan ni la preferencia del sistema ni el interruptor.
+- [ ] Las animaciones CSS dentro de los SVG estructurados (clases `anim-*` de `services/svgFramework.ts`): no respetan ni la preferencia del sistema ni el interruptor.
 
 ### 1.2 Contraste mínimo de texto (WCAG 1.4.3)
 
@@ -157,7 +157,7 @@ ESTRUCTURAR (`services/svgStructureService.ts`) produce SVG con metadatos de acc
 
 - Implementado: `<svg role="img" aria-labelledby="title desc" lang="…" tabindex="0">` con `<title id="title">` (el enunciado) y `<desc id="desc">` (la descripción).
 - Implementado: cada grupo semántico es `<g role="group" tabindex="0" aria-label="…" data-concept="…">`.
-- Implementado: la regla de foco `g[role="group"]:focus { outline: 2px solid #0066cc; outline-offset: 2px; }` viene de `services/svgStyles.ts`; `buildFilteredCSS` la conserva siempre y `extractPreservedRules()` la mantiene al editar.
+- Implementado: la regla de foco `g[role="group"]:focus { outline: 2px solid #0066cc; outline-offset: 2px; }` viene de `FRAMEWORK_CSS` en `services/svgStructureService.ts`; `buildFilteredCSS` la conserva siempre y `extractPreservedRules()` la mantiene al editar.
 
 Problemas conocidos, sin verificar con lectores de pantalla:
 
@@ -175,7 +175,7 @@ Problemas conocidos, sin verificar con lectores de pantalla:
 | `hooks/useDialogA11y.ts` | Rol de diálogo, trampa de foco, Escape y devolución del foco |
 | `utils/svgAccessibility.ts` | `injectSvgA11y()`: `<title>`, `<desc>`, `role="img"` |
 | `services/svgStructureService.ts` | Metadatos de accesibilidad del SVG estructurado |
-| `services/svgStyles.ts` | Regla de foco `g[role="group"]:focus` |
+| `services/svgStructureService.ts` (`FRAMEWORK_CSS`) | Regla de foco `g[role="group"]:focus` |
 | `App.tsx` | Skip link, landmarks, live region, interruptores de movimiento y contraste |
 | `components/BoardEditor.tsx` | Modo Usar, Escape, celdas como botones |
 

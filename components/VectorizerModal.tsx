@@ -6,6 +6,8 @@ import {
     drawBitmapToCanvas,
     preloadWasm,
     prepareForTrace,
+    scaledConfig,
+    finishTrace,
     DEFAULT_CONFIG,
     PRESETS,
     type VectorizerConfig,
@@ -413,15 +415,15 @@ export const VectorizerModal: React.FC<VectorizerModalProps> = ({
 
         const tracePromise = (async () => {
             try {
-                prepareForTrace(
+                const scale = prepareForTrace(
                     document.getElementById(CANVAS_ID) as HTMLCanvasElement,
                     document.getElementById(TRACE_CANVAS_ID) as HTMLCanvasElement,
-                    cfg.colorMode === 'bw' ? 0 : cfg.paletteSize ?? 0,
+                    cfg,
                 );
                 await traceInteractive(
                     TRACE_CANVAS_ID,
                     HIDDEN_SVG_ID,
-                    cfg,
+                    scaledConfig(cfg, scale),
                     (p) => {
                         pendingProgress.current = p;
                         if (rafRef.current === null) {
@@ -442,8 +444,10 @@ export const VectorizerModal: React.FC<VectorizerModalProps> = ({
                 // any attribute on the SVG element.
                 const canvasEl = document.getElementById(TRACE_CANVAS_ID) as HTMLCanvasElement | null;
                 if (hiddenSvg && canvasEl) {
-                    const cw = canvasEl.width;
-                    const ch = canvasEl.height;
+                    // finishTrace returns the paths to the original's pixels.
+                    finishTrace(hiddenSvg as unknown as SVGElement, scale, cfg);
+                    const cw = canvasEl.width / scale;
+                    const ch = canvasEl.height / scale;
                     hiddenSvg.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
                     // Remove explicit width/height attrs so CSS can freely size the SVG
                     // without being clamped by a 1024px intrinsic size in flex layout.
@@ -627,6 +631,15 @@ export const VectorizerModal: React.FC<VectorizerModalProps> = ({
                                     rightLabel={t('vectorizer.removeSpecks')}
                                     disabled={isTracing}
                                     onChange={v => updateConfig({ filterSpeckle: v })}
+                                />
+                                <LabeledSlider
+                                    label={t('vectorizer.nodeCleanup')}
+                                    value={config.simplify ?? DEFAULT_CONFIG.simplify}
+                                    min={0} max={2} step={0.25}
+                                    leftLabel={t('vectorizer.nodesAll')}
+                                    rightLabel={t('vectorizer.nodesFewer')}
+                                    disabled={isTracing || (config.hierarchical === 'cutout' && colorMode !== 'bw')}
+                                    onChange={v => updateConfig({ simplify: v })}
                                 />
                                 <LabeledSlider
                                     label={t('vectorizer.cornerSharpness')}

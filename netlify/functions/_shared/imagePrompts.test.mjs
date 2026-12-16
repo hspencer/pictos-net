@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { composeGeminiImagePrompt, composeRecraftPrompt, composeQuiverRequest, plainComposition } from './imagePrompts.js';
+import { composeGeminiImagePrompt, composeRecraftPrompt, composeQuiverRequest, imageRequestOf, plainComposition } from './imagePrompts.js';
 
 const elements = [{ id: 'persona_que_pregunta', children: [{ id: 'signo-pregunta' }] }, { id: 'mamá' }];
 const prompt = "'persona_que_pregunta' mira hacia 'mamá', a la derecha.";
@@ -37,4 +37,18 @@ test('all image providers retain the full semantic analysis and use context with
   assert.match(quiver.instructions, /512x512/);
   assert.match(quiver.instructions, /Siluetas negras/);
   assert.throws(() => composeRecraftPrompt([], '', 'test', { note: 'x'.repeat(10000) }, config), /10000/);
+});
+
+test('every image prompt states that the elements win over the composition and the analysis', () => {
+  for (const full of [composeGeminiImagePrompt(elements, prompt, 'x', null, {}), composeRecraftPrompt(elements, prompt, 'x', null, {}),
+    composeQuiverRequest(elements, prompt, 'x', null, {}).prompt]) assert.match(full, /visual elements decide what appears/);
+});
+
+test('image evidence keeps the request as sent and flags a stale spatial prompt only when it was', () => {
+  const sent = { prompt: 'p', instructions: 'i' };
+  const { createdAt, ...stale } = imageRequestOf(sent, { promptStale: true });
+  assert.deepEqual(stale, { ...sent, promptStale: true });
+  assert.ok(!Number.isNaN(Date.parse(createdAt)));
+  assert.ok(!('promptStale' in imageRequestOf(sent, { promptStale: false })));
+  assert.ok(!('promptStale' in imageRequestOf(sent)));
 });

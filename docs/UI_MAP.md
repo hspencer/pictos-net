@@ -52,9 +52,9 @@
     │   │   │   ├── #field-author           [input: nombre de la librería]
     │   │   │   ├── #field-credits          [textarea: créditos]
     │   │   │   ├── #field-license          [select: copyright / CC0 / CC BY / BY-SA / BY-NC / BY-NC-SA]
-    │   │   │   ├── #field-geo              [idioma NLU + GeoAutocomplete]
-    │   │   │   └── #field-domain-context   [textarea: domainContext]
-    │   │   ├── COL-2: Estilo visual
+    │   │   │   └── #field-geo              [idioma NLU + GeoAutocomplete]
+    │   │   ├── COL-2: Contexto de uso (1/3) y estilo visual (2/3)
+    │   │   │   ├── #field-domain-context   [textarea: domainContext]
     │   │   │   └── #field-visual-style     [textarea: visualStylePrompt]
     │   │   └── COL-3: Preferencias
     │   │       ├── #field-reduce-motion    [checkbox → clase .reduce-motion]
@@ -127,8 +127,10 @@
     │           │           └── SVGGenerator       [se monta también con solo bitmap]
     │           │               ├── solo bitmap → "Estructurar" (principal) · "Solo trazar" (abre VectorizerModal)
     │           │               ├── con trazado → "Estructurar trazado" · "Estructurar desde el bitmap" · "Re-trazar" (VectorizerModal)
-    │           │               ├── Phase5ReviewPanel      [revisión cronometrada del mapeo; solo con registro activo]
-    │           │               ├── DraftChecklist         ["Para certificar falta:" por elemento + botón certificar]
+    │           │               ├── #structure-actions-{id} [Estructurar, Solo trazar, Re-estructurar, Re-trazar]
+    │           │               ├── #structure-progress-{id} [mientras estructura]
+    │           │               ├── #structure-review → Phase5ReviewPanel [revisión cronometrada del mapeo; solo con registro activo]
+    │           │               ├── #draft-checklist-{id} → DraftChecklist ["Para certificar falta:" por elemento; Certificar, Reintentar, Descartar; en la vista foco, columna propia]
     │           │               └── acciones: editar (SVGEditorModal), descargar, descartar
     │           │
     │           ├── acciones de fila           [copiar JSON, historial (RowAuditPanel), borrar]

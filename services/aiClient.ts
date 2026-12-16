@@ -10,7 +10,7 @@ import { getModelProvider } from '../netlify/functions/_shared/modelCatalog.js';
  *   callRecraft(params)  → api-recraft function (phase 3)
  */
 
-import type { OpenAIImageQuality, PhaseExecution, GenerationModel } from "../types";
+import type { ImageRequest, OpenAIImageQuality, PhaseExecution, GenerationModel } from "../types";
 import { getCurrentUser, requestLogin } from "../components/AuthGate";
 
 import { QuotaExceededError, ExternalProviderQuotaError, ProviderRequestError, providerErrorFromPayload, isUnmanagedGatewayFailure } from './providerErrors';
@@ -566,6 +566,7 @@ export interface PipelineBatchJob {
 export interface PipelineRowResult {
     phaseExecutions?: PhaseExecution[];
     generationQuality?: OpenAIImageQuality;
+    imageRequest?: ImageRequest;
     nluData?: any;
     elements?: any[];
     prompt?: string;

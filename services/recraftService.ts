@@ -9,7 +9,7 @@
 import { GlobalConfig, VisualElement, Phase3Result, GenerationModel, getModelFamily } from "../types";
 import { callRecraft } from "./aiClient";
 import { MODEL_CATALOG } from "../netlify/functions/_shared/modelCatalog.js";
-import { composeRecraftPrompt } from "../netlify/functions/_shared/imagePrompts.js";
+import { composeRecraftPrompt, imageRequestOf } from "../netlify/functions/_shared/imagePrompts.js";
 
 /**
  * Normalize SVG dimensions so it scales to its container.
@@ -52,7 +52,7 @@ type LogFn = (type: 'info' | 'error' | 'success', msg: string) => void;
 export const generateImage = async (
     elements: VisualElement[],
     prompt: string,
-    row: { UTTERANCE: string; NLU?: any },
+    row: { UTTERANCE: string; NLU?: any; promptStale?: boolean },
     config: GlobalConfig,
     onLog?: LogFn,
 ): Promise<Phase3Result> => {
@@ -74,6 +74,7 @@ export const generateImage = async (
 
     onLog?.('info', '[PRODUCIR] Enviando prompt a Recraft…');
     const colors = config.paletteColors?.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+    const imageRequest = imageRequestOf({ prompt: fullPrompt, ...(colors?.length ? { colors } : {}) }, row);
     // onStatus: narra los reintentos del worker (429 del proveedor) en el log
     // de la UI, para que la espera larga no parezca un cuelgue silencioso.
     const response = await callRecraft({ prompt: fullPrompt, model, ...(styleId ? { style_id: styleId } : {}), ...(colors?.length ? { colors } : {}) }, msg => onLog?.('info', msg));
@@ -84,12 +85,12 @@ export const generateImage = async (
         }
         const normalized = normalizeSvgDimensions(response.svg);
         onLog?.('success', `[PRODUCIR] SVG recibido (${(normalized.length / 1024).toFixed(1)} KB)`);
-        return { svg: normalized, generationModel: model };
+        return { svg: normalized, generationModel: model, imageRequest };
     } else {
         if (!response.bitmap) {
             throw new Error('Recraft no devolvió imagen bitmap');
         }
         onLog?.('success', '[PRODUCIR] Imagen bitmap recibida de Recraft');
-        return { bitmap: response.bitmap, generationModel: model };
+        return { bitmap: response.bitmap, generationModel: model, imageRequest };
     }
 };

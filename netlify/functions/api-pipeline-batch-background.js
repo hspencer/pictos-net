@@ -28,7 +28,7 @@ import { MODEL_CATALOG, getModelProvider, configuredModelId, modelSupportsPhase 
 import { providerHttpError, providerFailure } from './_shared/providerError.js';
 import { generateRecraftImage } from './_shared/recraftImage.js';
 import { generateQuiverImage } from './_shared/quiverImage.js';
-import { composeQuiverRequest } from './_shared/imagePrompts.js';
+import { composeQuiverRequest, imageRequestOf } from './_shared/imagePrompts.js';
 
 
 // ── Phase 3 runners ───────────────────────────────────────────────────────────
@@ -36,13 +36,14 @@ import { composeQuiverRequest } from './_shared/imagePrompts.js';
 async function phase3Recraft(elements, prompt, utterance, nluData, config, email) {
   const startMs = Date.now();
   const model = config.generationModel;
+  const fullPrompt = composeRecraftPrompt(elements, prompt, utterance, nluData, config);
+  const colors = config.paletteColors;
   const result = await generateRecraftImage({
-    model, prompt: composeRecraftPrompt(elements, prompt, utterance, nluData, config),
-    colors: config.paletteColors, style_id: config.recraftStyleId,
+    model, prompt: fullPrompt, colors, style_id: config.recraftStyleId,
   }, { maxTotalMs: 60000 });
   await logCall({ email, phase: 'recraft-batch', model, style_id: config.recraftStyleId ?? null, units_charged: 0,
     ms: Date.now() - startMs, tokens_in: null, tokens_out: null, ok: true });
-  return result;
+  return { ...result, imageRequest: imageRequestOf({ prompt: fullPrompt, ...(colors?.length ? { colors } : {}) }) };
 }
 
 async function phase3Gemini(elements, prompt, utterance, nluData, config, email) {
@@ -76,14 +77,15 @@ async function phase3Gemini(elements, prompt, utterance, nluData, config, email)
       ? data.usageMetadata.candidatesTokenCount + (data.usageMetadata.thoughtsTokenCount ?? 0) : null,
     usage: data.usageMetadata ?? null, actual_model: data.modelVersion ?? null, ok: true });
 
-  return { bitmap: `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}` };
+  return { bitmap: `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}`, imageRequest: imageRequestOf({ prompt: fullPrompt }) };
 }
 
 async function phase3OpenAI(elements, prompt, utterance, nluData, config, email) {
   const startMs = Date.now();
+  const fullPrompt = composeGeminiImagePrompt(elements, prompt, utterance, nluData, config);
   const result = await generateOpenAIImage({
     model: config.generationModel,
-    prompt: composeGeminiImagePrompt(elements, prompt, utterance, nluData, config),
+    prompt: fullPrompt,
     quality: config.openaiImageQuality ?? 'low',
   });
   await logCall({
@@ -92,17 +94,17 @@ async function phase3OpenAI(elements, prompt, utterance, nluData, config, email)
     tokens_in: result.usage?.input_tokens ?? null, tokens_out: result.usage?.output_tokens ?? null,
     provider: 'openai', request_id: result.requestId, usage: result.usage,
   });
-  return { bitmap: result.bitmap, generationQuality: result.generationQuality };
+  return { bitmap: result.bitmap, generationQuality: result.generationQuality, imageRequest: imageRequestOf({ prompt: fullPrompt }) };
 }
 
 async function phase3Quiver(elements, prompt, utterance, nluData, config, email) {
   const startMs = Date.now();
-  const result = await generateQuiverImage({ model: config.generationModel,
-    ...composeQuiverRequest(elements, prompt, utterance, nluData, config) }, { maxTotalMs: 75000 });
+  const request = composeQuiverRequest(elements, prompt, utterance, nluData, config);
+  const result = await generateQuiverImage({ model: config.generationModel, ...request }, { maxTotalMs: 75000 });
   await logCall({ email, phase: 'quiver-batch', model: config.generationModel, units_charged: 0, ms: Date.now() - startMs, ok: true,
     tokens_in: result.usage?.input_tokens ?? null, tokens_out: result.usage?.output_tokens ?? null,
     provider: 'quiver', request_id: result.requestId, usage: result.usage });
-  return { svg: result.svg };
+  return { svg: result.svg, imageRequest: imageRequestOf(request) };
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────────

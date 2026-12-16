@@ -58,6 +58,10 @@ export default function SVGCanvas() {
     const isPanning = useRef(false);
     const panStart = useRef({ x: 0, y: 0 });
     const spaceHeld = useRef(false);
+    // Zoom window: Z held, or the header's one-shot button, turns a drag into "zoom to this area".
+    const [zHeld, setZHeld] = useState(false);
+    const zoomWindowArmed = useSVGEditorStore(state => state.zoomWindowArmed);
+    const [zoomBox, setZoomBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
     const ZOOM_STEP = 1.1;
 
@@ -181,7 +185,7 @@ export default function SVGCanvas() {
                 document.head.appendChild(styleEl);
             }
             styleEl.textContent = `
-                #canvas-stage svg * {
+                #canvas-stage svg:not([data-editor-overlay]) * {
                     fill: none !important;
                     stroke: #000000 !important;
                     stroke-width: 1px !important;
@@ -339,19 +343,59 @@ export default function SVGCanvas() {
                 e.preventDefault();
                 spaceHeld.current = true;
             }
+            if (e.code === 'KeyZ' && !e.metaKey && !e.ctrlKey && !e.repeat) setZHeld(true);
+            if (e.key === 'Escape') useSVGEditorStore.getState().setZoomWindowArmed(false);
         };
         const handleKeyUp = (e: KeyboardEvent) => {
             if (e.code === 'Space') {
                 spaceHeld.current = false;
             }
+            if (e.code === 'KeyZ' || e.key === 'Meta' || e.key === 'Control') setZHeld(false);
         };
+        const handleBlur = () => setZHeld(false);
+        window.addEventListener('blur', handleBlur);
         document.addEventListener('keydown', handleKeyDown);
         document.addEventListener('keyup', handleKeyUp);
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
             document.removeEventListener('keyup', handleKeyUp);
+            window.removeEventListener('blur', handleBlur);
         };
     }, []);
+
+    // Zoom window gesture. Capture phase, so it wins over shape moves, node
+    // editing and the selection marquee while the tool is on.
+    const zoomWindowOn = zHeld || zoomWindowArmed;
+    const handleZoomWindowDown = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (!zoomWindowOn || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const zoomOut = e.altKey;
+        const start = { x: e.clientX, y: e.clientY };
+        setZoomBox({ x0: start.x, y0: start.y, x1: start.x, y1: start.y });
+        const onMove = (ev: MouseEvent) => setZoomBox({ x0: start.x, y0: start.y, x1: ev.clientX, y1: ev.clientY });
+        const onUp = (ev: MouseEvent) => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            setZoomBox(null);
+            const state = useSVGEditorStore.getState();
+            const stage = canvasStageRef.current;
+            if (!stage) return;
+            const rect = stage.getBoundingClientRect();
+            if (Math.abs(ev.clientX - start.x) < 5 || Math.abs(ev.clientY - start.y) < 5) {
+                // A click: step in (Alt: out) around that point.
+                state.zoomToPoint(zoomOut ? 0.5 : 2, ev.clientX, ev.clientY, rect);
+                state.setZoomWindowArmed(false);
+                return;
+            }
+            const { zoom, panX, panY } = state.viewport;
+            const toCanvas = (x: number, y: number) => ({ x: (x - rect.left - panX) / zoom, y: (y - rect.top - panY) / zoom });
+            const a = toCanvas(start.x, start.y), b = toCanvas(ev.clientX, ev.clientY);
+            state.zoomToRect(a.x, a.y, b.x, b.y);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    };
 
     // Keyboard shortcuts
     useEffect(() => {
@@ -375,6 +419,20 @@ export default function SVGCanvas() {
             } else if (mod && e.key.toLowerCase() === 'z') {
                 e.preventDefault();
                 useSVGEditorStore.getState().undo();
+            } else if (mod && e.key.toLowerCase() === 'y') {
+                // Cmd/Ctrl+Y: outline view, as in Illustrator.
+                e.preventDefault();
+                useSVGEditorStore.getState().toggleOutlineMode();
+            } else if (e.key === 'Enter') {
+                // Enter on one selected shape edits its nodes (Enter again leaves).
+                const state = useSVGEditorStore.getState();
+                const id = state.selectedElementIds.size === 1 ? [...state.selectedElementIds][0] : state.selectedElementId;
+                const el = id && state.svgDocument
+                    ? new DOMParser().parseFromString(state.svgDocument, 'image/svg+xml').getElementById(id) : null;
+                if (!state.pathEditMode && el && ['path', 'polygon', 'polyline', 'line'].includes(el.tagName.toLowerCase())) {
+                    e.preventDefault();
+                    state.enterPathEditMode(id!);
+                }
             } else if (e.key === 'Escape') {
                 const state = useSVGEditorStore.getState();
                 if (state.pathEditMode) {
@@ -586,6 +644,7 @@ export default function SVGCanvas() {
 
     // Cursor based on mode
     const getCursor = () => {
+        if (zoomWindowOn) return 'zoom-in';
         if (isPanning.current) return 'grabbing';
         if (spaceHeld.current) return 'grab';
         return 'default';
@@ -620,9 +679,10 @@ export default function SVGCanvas() {
     return (
         <div
             ref={canvasStageRef}
-            className="w-full h-full overflow-hidden bg-slate-100"
+            className={`w-full h-full overflow-hidden bg-slate-100 ${zoomWindowOn ? '[&_*]:!cursor-zoom-in' : ''}`}
             style={{ cursor: getCursor() }}
             onClick={handleCanvasClick}
+            onMouseDownCapture={handleZoomWindowDown}
             onMouseDown={handleStageMouseDown}
             onMouseMove={handleStageMouseMove}
             onMouseUp={handleStageMouseUp}
@@ -631,6 +691,15 @@ export default function SVGCanvas() {
                 if (marqueeActive.current) { setMarquee(null); marqueeActive.current = false; }
             }}
         >
+            {zoomBox && (
+                <div
+                    className="fixed pointer-events-none z-30 border border-dashed border-violet-500 bg-violet-500/10"
+                    style={{
+                        left: Math.min(zoomBox.x0, zoomBox.x1), top: Math.min(zoomBox.y0, zoomBox.y1),
+                        width: Math.abs(zoomBox.x1 - zoomBox.x0), height: Math.abs(zoomBox.y1 - zoomBox.y0),
+                    }}
+                />
+            )}
             {/* Viewport transform layer */}
             <div
                 id="canvas-viewport"

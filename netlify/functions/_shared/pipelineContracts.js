@@ -51,7 +51,7 @@ export function projectProviderSchema(schema, maxRecursiveDepth = 6) {
 export const NLU_TOOL_SCHEMA = projectProviderSchema(generationSchema);
 export const COMPOSE_TOOL_SCHEMA = projectProviderSchema(compositionSchema);
 const SPATIAL_TOOL = 'regenerate_spatial_prompt';
-const SPATIAL_PROMPT_VERSION = 'spatial-regeneration-0.1.0';
+const SPATIAL_PROMPT_VERSION = 'spatial-regeneration-0.2.0';
 
 /** Reverse only the dynamic maps encoded by the Gemini adapter. Never replace
  * malformed input with an empty object, and do not mutate the provider evidence. */
@@ -256,9 +256,6 @@ function compositionDomainContext(config) {
 export function buildCompositionRequest(nlu, config = {}) {
     if (!validateNluDocument(nlu)) throw storedInputError(validateNluDocument.errors, nlu);
     const targetLang = nlu.lang;
-    const availableClasses = config.svgStyleDefs
-        ? config.svgStyleDefs.flatMap(s => s.selectors).join(', ')
-        : '.main, .secondary, .tertiary, .accent, .red, .green, .dashed, .glow, .anim-blink, .anim-beat, .anim-swing';
 
     const system = `You are the "Visual Topology Node" in the PictoNet graph.
 Translate the semantic NLU graph into a list of visual child elements and a spatial prompt.
@@ -275,8 +272,6 @@ Concept mapping (REQUIRED on every element, including nested children):
   · Object — fillers of Patient, Theme, Object, Instrument or Beneficiary roles.
   · Context — Location, Time, scenario or background elements.
   · Element — anything that does not map to a frame role.
-
-Available visual style context (do not add CSS fields to semantic elements): ${availableClasses}
 
 Prompt rules:
 — Wrap every element ID in single quotes: ${targetLang.startsWith('es') ? "'persona', 'casa'" : "'person', 'house'"}.
@@ -302,7 +297,7 @@ export function buildSpatialPromptRequest(nlu, elements, config = {}) {
   const model = configuredModelId(config, 2);
   return {
     model, max_tokens: 1024,
-    system: `You are the Spatial Articulation Node in PictoNet. Regenerate only the spatial composition prompt for the supplied complete NLU and unchanged element tree. Write in ${nlu.lang}. Reference every semantic child ID in single quotes. You may reference the synthetic root but do not invent IDs. Describe topology and composition, not style. Use 3–6 sentences. ${compositionDomainContext(config)}Invoke ${SPATIAL_TOOL} with the prompt.`,
+    system: `You are the Spatial Articulation Node in PictoNet. Regenerate only the spatial composition prompt for the supplied complete NLU and unchanged element tree. Write in ${nlu.lang}. Reference every semantic child ID in single quotes. You may reference the synthetic root but do not invent IDs. When the NLU and the element tree disagree, the tree wins: a person may have edited it, so never mention participants, objects or places that only the NLU contains. Describe topology and composition, not style. Use 3–6 sentences. ${compositionDomainContext(config)}Invoke ${SPATIAL_TOOL} with the prompt.`,
     tools: [{ name: SPATIAL_TOOL, description: 'Return only a replacement spatial prompt for the existing semantic tree.', input_schema: {
       type: 'object', additionalProperties: false, required: ['prompt'],
       properties: { prompt: { type: 'string', pattern: '\\S' } },

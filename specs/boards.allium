@@ -74,6 +74,8 @@ enum FitzgeraldColor {
     | naranja       -- Sustantivos / objetos
     | rosa          -- Palabras funcionales
     | morado        -- Expresiones sociales, saludos
+    | rojo          -- Negación, urgencia
+    | cafe          -- Adverbios: tiempo, lugar, cantidad
     | gris          -- Sistema (default for new cells)
 }
 

@@ -1,172 +1,245 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useSVGEditorStore } from '../../stores/svgEditorStore';
 import type { StyleDefinition } from '../../lib/style-editor/lib/types';
-import StylePreviewCard from '../../lib/style-editor/lib/components/StylePreviewCard';
-import EditModal from '../../lib/style-editor/lib/components/EditModal';
 import { generateCssString } from '../../lib/style-editor/lib/utils/cssGenerator';
 import { INITIAL_KEYFRAMES } from '../../lib/style-editor/lib/keyframeConstants';
+import {
+    FRAMEWORK_STYLES, PALETTE, STROKE_WIDTHS, GLOWS, OPACITIES, dimensionOf, swatch, valueOf, type Dimension,
+} from '../../services/svgFramework';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface StylePickerModalProps {
     isOpen: boolean;
     onClose: () => void;
-    elementId: string;
-    styleDefs: StyleDefinition[];
+    /** One element, or several: a choice applies to all of them. */
+    elementId: string | string[];
+    /** Unused: the framework is fixed. Kept so callers need no change. */
+    styleDefs?: StyleDefinition[];
+    /** Classes of the (first) element. */
     currentClasses: string[];
 }
 
+type Tab = 'stroke' | 'fill' | 'effects' | 'animation';
+type StrokePill = 'width' | 'style' | 'color';
+const PREVIEW_CSS = generateCssString(FRAMEWORK_STYLES, INITIAL_KEYFRAMES);
+const ANIMATIONS = ['blink', 'pulse', 'fade-in', 'fade-out', 'beat', 'pop-in', 'inflate', 'swing', 'rock', 'spin-cw', 'spin-ccw',
+    'slide-r', 'slide-u', 'float', 'bounce', 'shake', 'tremble', 'nod-yes', 'nod-no'];
+/** Compass layout of the directional gestures (centre = none). */
+const COMPASS = [['ul', '↖'], ['u', '↑'], ['ur', '↗'], ['l', '←'], ['', ''], ['r', '→'], ['dl', '↙'], ['d', '↓'], ['dr', '↘']];
+
 /**
- * Floating palette for citing/unciting library classes on a single SVG element.
- * "Define new class" opens the rich EditModal from @style-editor/lib and saves
- * the class to the library palette. A class nothing in the library cites can
- * be removed from the palette (base classes too: every library may keep a
- * smaller stock; new libraries still start from the full base set).
- * @see CSS_STYLING_ARCHITECTURE.md — CITE / UNCITE
+ * Atomic style picker: one tab per dimension, and a strip on top that reads
+ * the element's style as a phrase (fill · stroke · effects · animation).
+ * Choosing a value replaces the previous one of its dimension.
+ * @see docs/CSS_STYLING_ARCHITECTURE.md
  */
-export const StylePickerModal: React.FC<StylePickerModalProps> = ({
-    isOpen,
-    onClose,
-    elementId,
-    styleDefs,
-    currentClasses,
-}) => {
+export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onClose, elementId, currentClasses }) => {
     const { t } = useTranslation();
-    const { citeClass, unciteClass, saveStyleDefinition, removeStyleDefinition, libraryPalette } = useSVGEditorStore();
-    const storeStyleDefs = useSVGEditorStore(state => state.styleDefinitions);
-    const { dialogProps } = useDialogA11y({ isOpen, onClose, label: t('svgEditor.selectStyle') });
+    const applyFrameworkClass = useSVGEditorStore(state => state.applyFrameworkClass);
+    const unciteClass = useSVGEditorStore(state => state.unciteClass);
+    const { dialogProps } = useDialogA11y({ isOpen, onClose, label: t('svgStyle.title') });
+    const [tab, setTab] = useState<Tab>('fill');
+    const [pill, setPill] = useState<StrokePill>('color');
 
-    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-    const scrollRef = useRef<HTMLDivElement>(null);
-
-    // Merge: store takes precedence (includes locally defined classes)
-    const allStyleDefs = useMemo(() => {
-        const bySelector = new Map<string, StyleDefinition>();
-        styleDefs.forEach(s => bySelector.set(s.selectors[0] ?? s.id, s));
-        storeStyleDefs.forEach(s => bySelector.set(s.selectors[0] ?? s.id, s));
-        return Array.from(bySelector.values());
-    }, [styleDefs, storeStyleDefs]);
-
-    const previewCSS = useMemo(
-        () => generateCssString(allStyleDefs, INITIAL_KEYFRAMES),
-        [allStyleDefs],
-    );
+    const byDim = useMemo(() => {
+        const m = new Map<Dimension, string>();
+        for (const c of currentClasses) { const d = dimensionOf(c); if (d) m.set(d, c); }
+        return m;
+    }, [currentClasses]);
+    const others = currentClasses.filter(c => !dimensionOf(c));
 
     if (!isOpen) return null;
 
-    const handleToggle = (cls: string, isCited: boolean) => {
-        // Preserve scroll position across the re-render triggered by cite/uncite
-        const scrollTop = scrollRef.current?.scrollTop ?? 0;
-        if (isCited) {
-            unciteClass(elementId, cls);
-        } else {
-            citeClass(elementId, cls);
-        }
-        requestAnimationFrame(() => {
-            if (scrollRef.current) scrollRef.current.scrollTop = scrollTop;
-        });
+    const set = (cls: string | null, dim: Dimension) => applyFrameworkClass(elementId, cls, dim);
+    const colorName = (token: string) => {
+        const dark = token.endsWith('-dark');
+        const base = dark ? token.slice(0, -5) : token;
+        return `${t(`svgStyle.colors.${base}`)}${dark ? ` ${t('svgStyle.dark')}` : ''}`;
     };
+    const strokeNone = byDim.get('stroke-color') === 'stroke-none';
 
-    const handleSaveNewClass = (styleDef: StyleDefinition) => {
-        const className = styleDef.selectors[0]?.replace(/^\./, '') ?? '';
-        if (!className) return;
-        saveStyleDefinition(styleDef);
-        citeClass(elementId, className);
-        setIsEditModalOpen(false);
-    };
+    // ── The style phrase ─────────────────────────────────────────────────
+    const fill = byDim.get('fill');
+    const sc = byDim.get('stroke-color');
+    const phrase: Array<{ tab: Tab; pill?: StrokePill; label: string; color?: string }> = [];
+    phrase.push({ tab: 'fill', label: !fill ? `${t('svgStyle.fill')}: —` : fill === 'fill-none' ? t('svgStyle.noFill') : `${t('svgStyle.fill')} ${colorName(valueOf(fill))}`, color: fill && fill !== 'fill-none' ? swatch(valueOf(fill)) : undefined });
+    if (strokeNone) phrase.push({ tab: 'stroke', pill: 'color', label: t('svgStyle.noStroke') });
+    else {
+        const parts = [sc ? colorName(valueOf(sc)) : '—'];
+        const w = byDim.get('stroke-width'); if (w) parts.push(`${valueOf(w)} pt`);
+        const st = byDim.get('stroke-style'); if (st) parts.push(t(`svgStyle.${valueOf(st)}`));
+        if (byDim.get('stroke-scale')) parts.push(t('svgStyle.fixed'));
+        phrase.push({ tab: 'stroke', label: `${t('svgStyle.stroke')} ${parts.join(', ')}`, color: sc ? swatch(valueOf(sc)) : undefined });
+    }
+    const g = byDim.get('glow'); if (g) phrase.push({ tab: 'effects', label: `${t('svgStyle.glow')} ${colorName(valueOf(g))}` });
+    const o = byDim.get('opacity'); if (o) phrase.push({ tab: 'effects', label: `${t('svgStyle.opacity')} ${valueOf(o)} %` });
+    if (byDim.get('shadow')) phrase.push({ tab: 'effects', label: t('svgStyle.shadow') });
+    const a = byDim.get('animation'); if (a) phrase.push({ tab: 'animation', label: animLabel(valueOf(a)) });
 
-    // Portalled out of the side panel's stacking context, which would leave
-    // the palette under the floating selection toolbar.
+    function animLabel(name: string) {
+        if (name.startsWith('gesture-')) return `${t('svgStyle.gesture')} ${COMPASS.find(c => c[0] === name.slice(8))?.[1] ?? ''}`;
+        return t(`svgStyle.anim.${name}`);
+    }
+
+    // ── Building blocks ──────────────────────────────────────────────────
+    const option = (active: boolean, onClick: () => void, children: React.ReactNode, title: string, extra = '') => (
+        <button type="button" onClick={onClick} title={title} aria-label={title} aria-pressed={active}
+            className={`rounded-md text-[11px] transition-colors ${active ? 'ring-2 ring-violet-500 bg-violet-50 text-violet-800' : 'bg-slate-50 hover:bg-slate-100 text-slate-600'} ${extra}`}>
+            {children}
+        </button>
+    );
+    const noneButton = (dim: Dimension, label: string, active: boolean, cls: string | null = null) =>
+        option(active, () => set(cls, dim), <span className="px-2 py-1 block">{label}</span>, label);
+
+    const palette = (prefix: 'fill' | 'stroke', dim: Dimension) => (
+        <div className="overflow-x-auto">
+            <div className="grid grid-flow-col grid-rows-2 gap-1 w-max" role="group" aria-label={t('svgStyle.color')}>
+                {Object.keys(PALETTE).flatMap(base => [base, `${base}-dark`]).map(token => {
+                    const cls = `${prefix}-${token}`;
+                    const active = byDim.get(dim) === cls;
+                    return (
+                        <button key={token} type="button" onClick={() => set(cls, dim)} title={colorName(token)} aria-label={colorName(token)} aria-pressed={active}
+                            className={`w-5 h-5 rounded-sm border ${active ? 'ring-2 ring-violet-500 ring-offset-1 border-transparent' : 'border-slate-300 hover:scale-110'} transition-transform`}
+                            style={{ background: swatch(token) }} />
+                    );
+                })}
+            </div>
+        </div>
+    );
+
+    const tabs: Array<[Tab, string]> = [['fill', t('svgStyle.fill')], ['stroke', t('svgStyle.stroke')], ['effects', t('svgStyle.effects')], ['animation', t('svgStyle.animation')]];
+
     return createPortal(
-        <div
-            className="fixed inset-0 z-[60] flex items-center justify-center"
-            onClick={onClose}
-        >
-            <div className="absolute inset-0 bg-black/40" />
-            <div
-                ref={scrollRef}
-                className="relative bg-white rounded-xl shadow-2xl p-4 w-[38rem] max-w-[90vw] max-h-[80vh] overflow-y-auto"
-                onClick={(e) => e.stopPropagation()}
-                {...dialogProps}
-            >
-                <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        {t('svgEditor.selectStyle')}
-                    </h3>
-                    <button
-                        onClick={onClose}
-                        className="p-1 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-                        aria-label={t('actions.close')}
-                    >
-                        <X size={14} aria-hidden="true" />
-                    </button>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center" onClick={onClose}>
+            <div className="absolute inset-0 bg-black/30" />
+            <div className="relative bg-white rounded-xl shadow-2xl w-[30rem] max-w-[92vw] text-slate-700" onClick={e => e.stopPropagation()} {...dialogProps}>
+                <style>{PREVIEW_CSS}</style>
+                {/* Style phrase */}
+                <div className="flex items-start gap-2 px-3 pt-3 pb-2 border-b border-slate-100">
+                    <div className="flex flex-wrap items-center gap-1 flex-1 min-w-0" aria-live="polite">
+                        {phrase.map((p, i) => (
+                            <button key={i} type="button" onClick={() => { setTab(p.tab); if (p.pill) setPill(p.pill); }}
+                                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200 px-2 py-0.5 text-[11px]">
+                                {p.color && <span className="w-2.5 h-2.5 rounded-full border border-slate-300" style={{ background: p.color }} />}
+                                {p.label}
+                            </button>
+                        ))}
+                        {others.map(c => (
+                            <span key={c} className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 px-2 py-0.5 text-[11px] font-mono">
+                                .{c}
+                                <button type="button" onClick={() => (Array.isArray(elementId) ? elementId : [elementId]).forEach(id => unciteClass(id, c))} aria-label={`${t('svgEditor.uncite')} .${c}`} className="hover:text-red-600"><X size={10} /></button>
+                            </span>
+                        ))}
+                    </div>
+                    <button onClick={onClose} className="p-1 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-100" aria-label={t('actions.close')}><X size={14} aria-hidden="true" /></button>
                 </div>
 
-                <style>{previewCSS}</style>
+                {/* Tabs */}
+                <div className="flex gap-1 px-3 pt-2" role="tablist">
+                    {tabs.map(([id, label]) => (
+                        <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                            className={`px-2.5 py-1 text-xs rounded-t-md border-b-2 ${tab === id ? 'border-violet-500 text-violet-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
 
-                {allStyleDefs.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic">{t('svgEditor.noStylesDefined')}</p>
-                ) : (
-                    <div className="grid grid-cols-4 gap-2">
-                        {allStyleDefs.map((styleDef) => {
-                            const cls = styleDef.selectors[0]?.replace(/^\./, '') ?? '';
-                            const isCited = currentClasses.includes(cls);
-                            const removable = !!libraryPalette && !isCited && !libraryPalette.isInUse(styleDef);
-                            return (
-                                <div key={styleDef.id} className="relative group/style">
-                                    <button
-                                        onClick={() => handleToggle(cls, isCited)}
-                                        title={isCited ? `${t('svgEditor.uncite')} .${cls}` : `${t('svgEditor.cite')} .${cls}`}
-                                        className={`w-full rounded-lg p-2 transition-all text-left ${
-                                            isCited
-                                                ? 'ring-2 ring-violet-500 bg-violet-50'
-                                                : 'bg-slate-100 hover:ring-1 hover:ring-slate-300'
-                                        }`}
-                                    >
-                                        <StylePreviewCard
-                                            styleDef={styleDef}
-                                            shape="square"
-                                            onClick={() => {}}
-                                        />
-                                    </button>
-                                    {removable && (
-                                        <button
-                                            onClick={() => removeStyleDefinition(styleDef.id)}
-                                            className="absolute top-1 right-1 p-1 rounded bg-white/90 text-slate-500 hover:text-red-600 hover:bg-red-50 shadow-sm opacity-0 group-hover/style:opacity-100 focus:opacity-100 transition-opacity"
-                                            title={t('svgEditor.removeUnusedStyle', { cls })}
-                                            aria-label={t('svgEditor.removeUnusedStyle', { cls })}
-                                        >
-                                            <Trash2 size={11} aria-hidden="true" />
-                                        </button>
-                                    )}
+                <div className="p-3 border-t border-slate-100 space-y-2 min-h-[7.5rem] max-h-[50vh] overflow-y-auto" role="tabpanel">
+                    {tab === 'fill' && (<>
+                        {noneButton('fill', t('svgStyle.noFill'), fill === 'fill-none', 'fill-none')}
+                        {palette('fill', 'fill')}
+                    </>)}
+
+                    {tab === 'stroke' && (<>
+                        <div className="flex gap-1" role="tablist" aria-label={t('svgStyle.stroke')}>
+                            {(['width', 'style', 'color'] as StrokePill[]).map(p => (
+                                <button key={p} role="tab" aria-selected={pill === p} onClick={() => setPill(p)}
+                                    className={`px-2.5 py-0.5 text-[11px] rounded-full ${pill === p ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                                    {t(`svgStyle.${p}`)}
+                                </button>
+                            ))}
+                        </div>
+                        {pill === 'width' && (
+                            <div className="flex gap-1">
+                                {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
+                                {STROKE_WIDTHS.map(w => <React.Fragment key={w}>{option(byDim.get('stroke-width') === `stroke-${w}`, () => set(`stroke-${w}`, 'stroke-width'),
+                                    <span className="flex flex-col items-center px-2 py-1 gap-1"><span className="w-8 bg-slate-700 rounded" style={{ height: w * 1.33 }} />{`${w} pt`}</span>, `${w} pt`)}</React.Fragment>)}
+                            </div>
+                        )}
+                        {pill === 'width' && (
+                            <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
+                                <input type="checkbox" className="accent-violet-600" checked={!!byDim.get('stroke-scale')}
+                                    onChange={e => set(e.target.checked ? 'stroke-fixed' : null, 'stroke-scale')} />
+                                {t('svgStyle.fixedWidth')}
+                            </label>
+                        )}
+                        {pill === 'style' && (
+                            <div className="flex gap-1">
+                                {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
+                                {(['solid', 'dashed', 'dotted'] as const).map(st => <React.Fragment key={st}>{option(byDim.get('stroke-style') === `stroke-${st}`, () => set(`stroke-${st}`, 'stroke-style'),
+                                    <span className="flex flex-col items-center px-2 py-1 gap-1">
+                                        <svg width="36" height="6"><line x1="2" y1="3" x2="34" y2="3" stroke="#334155" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={st === 'dashed' ? '5 5' : st === 'dotted' ? '0.5 4' : undefined} /></svg>
+                                        {t(`svgStyle.${st}`)}
+                                    </span>, t(`svgStyle.${st}`))}</React.Fragment>)}
+                            </div>
+                        )}
+                        {pill === 'color' && (<>
+                            {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
+                            {palette('stroke', 'stroke-color')}
+                        </>)}
+                    </>)}
+
+                    {tab === 'effects' && (
+                        <div className="space-y-2">
+                            <Row label={t('svgStyle.glow')}>
+                                {noneButton('glow', t('svgStyle.none'), !byDim.get('glow'))}
+                                {Object.entries(GLOWS).map(([n, c]) => <React.Fragment key={n}>{option(byDim.get('glow') === `glow-${n}`, () => set(`glow-${n}`, 'glow'),
+                                    <span className="block p-1.5"><span className="block w-4 h-4 rounded-full bg-white" style={{ boxShadow: `0 0 6px 2px ${c}` }} /></span>, colorName(n))}</React.Fragment>)}
+                            </Row>
+                            <Row label={t('svgStyle.opacity')}>
+                                {noneButton('opacity', '100 %', !byDim.get('opacity'))}
+                                {OPACITIES.map(v => <React.Fragment key={v}>{option(byDim.get('opacity') === `opacity-${v}`, () => set(`opacity-${v}`, 'opacity'), <span className="block px-2 py-1">{v} %</span>, `${v} %`)}</React.Fragment>)}
+                            </Row>
+                            <Row label={t('svgStyle.shadow')}>
+                                {noneButton('shadow', t('svgStyle.none'), !byDim.get('shadow'))}
+                                {option(!!byDim.get('shadow'), () => set('shadow', 'shadow'), <span className="block px-2 py-1">{t('svgStyle.shadow')}</span>, t('svgStyle.shadow'))}
+                            </Row>
+                        </div>
+                    )}
+
+                    {tab === 'animation' && (
+                        <div className="flex gap-3">
+                            <div className="flex-1 flex flex-wrap gap-1 content-start">
+                                {noneButton('animation', t('svgStyle.none'), !a)}
+                                {ANIMATIONS.map(n => option(a === `anim-${n}`, () => set(`anim-${n}`, 'animation'),
+                                    <span className="flex items-center gap-1.5 px-1.5 py-1">
+                                        <svg width="14" height="14" viewBox="-10 -10 20 20" className="overflow-visible"><rect x="-5" y="-5" width="10" height="10" rx="2" className={`anim-${n}`} fill="#7c3aed" /></svg>
+                                        {t(`svgStyle.anim.${n}`)}
+                                    </span>, t(`svgStyle.anim.${n}`)))}
+                            </div>
+                            <div className="shrink-0">
+                                <p className="text-[10px] uppercase tracking-wide text-slate-400 mb-1">{t('svgStyle.gesture')}</p>
+                                <div className="grid grid-cols-3 gap-1">
+                                    {COMPASS.map(([k, arrow]) => k
+                                        ? <React.Fragment key={k}>{option(a === `anim-gesture-${k}`, () => set(`anim-gesture-${k}`, 'animation'), <span className="block w-7 h-7 leading-7 text-sm">{arrow}</span>, `${t('svgStyle.gesture')} ${arrow}`)}</React.Fragment>
+                                        : <span key="c" className="w-7 h-7" />)}
                                 </div>
-                            );
-                        })}
-                    </div>
-                )}
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-center">
-                    <button
-                        onClick={() => setIsEditModalOpen(true)}
-                        className="text-xs text-violet-600 hover:text-violet-800 hover:underline flex items-center gap-1"
-                    >
-                        <Plus size={11} aria-hidden="true" />
-                        {t('svgEditor.defineNewClass')}
-                    </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
-
-            <EditModal
-                isOpen={isEditModalOpen}
-                onClose={() => setIsEditModalOpen(false)}
-                styleDef={null}
-                onSave={handleSaveNewClass}
-                onDelete={() => {}}
-                keyframes={INITIAL_KEYFRAMES}
-            />
         </div>,
         document.body,
     );
 };
+
+const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+    <div className="flex items-center gap-2">
+        <span className="w-16 text-[11px] text-slate-500 shrink-0">{label}</span>
+        <div className="flex flex-wrap gap-1">{children}</div>
+    </div>
+);

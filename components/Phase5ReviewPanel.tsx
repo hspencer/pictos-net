@@ -11,6 +11,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { StructuringMapping, StructuringGroup } from '../types';
 import { useTranslation } from '../hooks/useTranslation';
+import { BTN_PRIMARY, FIELD, SECTION_LABEL } from './ui/classes';
 
 // ── Timer calculation ─────────────────────────────────────────────────────────
 
@@ -97,37 +98,37 @@ export function Phase5ReviewPanel({ mapping, onConfirm }: Phase5ReviewPanelProps
         const currentLabel = labels.get(group.nodeId) ?? group.label;
 
         return (
-            <div key={group.nodeId} style={{ marginLeft: depth * 16 }} className="phase5-review-row">
-                <label className={`phase5-review-node ${!isSelected ? 'phase5-review-node--deselected' : ''}`}>
+            <div key={group.nodeId} style={{ marginLeft: depth * 16 }} className={depth ? 'mt-3' : ''}>
+                <div className={`flex items-start gap-3 ${isSelected ? '' : 'opacity-60'}`}>
                     <input
                         type="checkbox"
                         checked={isSelected}
+                        aria-label={currentLabel}
+                        className="mt-3 w-4 h-4 flex-none accent-violet-950"
                         onChange={e => {
                             const updated = new Map(selections);
                             updated.set(group.nodeId, e.target.checked);
                             setSelections(updated);
                         }}
                     />
-                    <input
-                        type="text"
-                        value={currentLabel}
-                        disabled={!isSelected}
-                        className="phase5-review-label"
-                        onChange={e => {
-                            const updated = new Map(labels);
-                            updated.set(group.nodeId, e.target.value);
-                            setLabels(updated);
-                        }}
-                    />
-                    <span className="phase5-review-meta">
-                        <code className="phase5-review-nodeid">{group.nodeId}</code>
-                        <span className="phase5-review-css">.{group.cssClass}</span>
-                        <span className="phase5-review-paths">
-                            {t('phase5.pathCount', { count: group.keep?.length ?? 0 })}
-                            {group.merge ? t('phase5.mergeSuffix') : ''}
-                        </span>
-                    </span>
-                </label>
+                    <div className="flex-1 min-w-0">
+                        <input
+                            type="text"
+                            value={currentLabel}
+                            disabled={!isSelected}
+                            aria-label={t('phase5.labelField', { id: group.nodeId })}
+                            className={FIELD}
+                            onChange={e => {
+                                const updated = new Map(labels);
+                                updated.set(group.nodeId, e.target.value);
+                                setLabels(updated);
+                            }}
+                        />
+                        <p className="mt-1 text-xs font-mono text-slate-500 break-words">
+                            {group.nodeId} · .{group.cssClass} · {t('phase5.pathCount', { count: group.keep?.length ?? 0 })}{group.merge ? t('phase5.mergeSuffix') : ''}
+                        </p>
+                    </div>
+                </div>
                 {children.map(child => renderGroup(child, depth + 1))}
             </div>
         );
@@ -136,38 +137,33 @@ export function Phase5ReviewPanel({ mapping, onConfirm }: Phase5ReviewPanelProps
     const topLevel = childMap.get(null) ?? [];
 
     return (
-        <div className="phase5-review-panel">
-            <div className="phase5-review-header">
-                <span className="phase5-review-title">{t('phase5.reviewStructure')}</span>
-                <span className="phase5-review-desc">{mapping.description}</span>
-            </div>
+        <section id="structure-review" aria-labelledby="structure-review-title" className="flex-1 flex flex-col min-h-0 bg-white border border-slate-200 text-xs text-slate-600">
+            <header className="p-4 border-b border-slate-200">
+                <h4 id="structure-review-title" className={SECTION_LABEL}>{t('phase5.reviewStructure')}</h4>
+                {mapping.description && <p className="mt-2 leading-relaxed">{mapping.description}</p>}
+            </header>
 
-            <div className="phase5-review-tree">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
                 {topLevel.map(g => renderGroup(g))}
                 {mapping.discard?.length > 0 && (
-                    <div className="phase5-review-discard">
-                        <span className="phase5-review-discard-label">{t('phase5.discarded', { count: mapping.discard.length })}</span>
-                        <span className="phase5-review-discard-ids">{mapping.discard.join(', ')}</span>
-                    </div>
+                    <p className="pt-3 border-t border-slate-200 text-slate-500 break-words">
+                        {t('phase5.discarded', { count: mapping.discard.length })} <span className="font-mono">{mapping.discard.join(', ')}</span>
+                    </p>
                 )}
             </div>
 
-            <div className="phase5-review-footer">
-                <div className="phase5-review-timer-bar" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
-                    <div className="phase5-review-timer-fill" style={{ width: `${progressPct}%` }} />
+            <footer className="p-4 border-t border-slate-200 space-y-3">
+                <div className="flex justify-between text-slate-500">
+                    <span>{t('phase5.nodes', { selected: selectedCount, total: mapping.groups.length })}</span>
+                    <span className="font-mono text-violet-950">{totalSec}s</span>
                 </div>
-                <div className="phase5-review-footer-row">
-                    <span className="phase5-review-timer-text">{totalSec}s</span>
-                    <span className="phase5-review-count">{t('phase5.nodes', { selected: selectedCount, total: mapping.groups.length })}</span>
-                    <button
-                        className="phase5-review-confirm-btn"
-                        onClick={handleConfirm}
-                        type="button"
-                    >
-                        {t('phase5.confirm')}
-                    </button>
+                <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden" role="progressbar" aria-label={t('phase5.reviewStructure')} aria-valuenow={Math.round(progressPct)} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="h-full bg-violet-600 rounded-full" style={{ width: `${progressPct}%` }} />
                 </div>
-            </div>
-        </div>
+                <button type="button" onClick={handleConfirm} className={`w-full ${BTN_PRIMARY}`}>
+                    {t('phase5.confirm')}
+                </button>
+            </footer>
+        </section>
     );
 }

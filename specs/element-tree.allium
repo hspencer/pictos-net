@@ -132,6 +132,8 @@ rule DropReorder {
         -- target; inside: its last child; after: its next sibling. The
         -- dragged element's subtree moves with it intact, concepts included.
         -- Every tree edit also marks COMPONER and PRODUCIR outdated.
+        -- The prompt's outdated state is stored with the row, so it survives
+        -- closing the row, switching views and reloading.
 }
 
 rule DropCancel {
@@ -164,6 +166,8 @@ rule AddElement {
         -- without concept is structured with a concept guessed from its id,
         -- and its draft cannot certify until a person picks one
         -- (svg-structuring.allium DraftChecklistAndCertification).
+        -- Regenerating the spatial prompt sends the same guess, without
+        -- storing it in the tree.
 }
 
 rule RemoveElement {
@@ -260,9 +264,12 @@ surface ElementTreeView {
         -- (amber-50). The "regenerate spatial prompt" button appears below
         -- the tree only after the tree was edited (add, remove, rename,
         -- reorder), never on a pristine tree or after editing the prompt
-        -- text alone, stays until a regeneration completes, is sized to its
+        -- text alone, stays until a regeneration completes (a failed or stopped one keeps
+        -- it, and so does an element edit made while it runs), is sized to its
         -- content and aligned right, and runs the regeneration described in
-        -- visual-reasoning.allium. While dragging a parent, its subtree moves
+        -- visual-reasoning.allium. Asking for PRODUCIR with an outdated prompt
+        -- first offers: regenerate and produce, produce anyway, or cancel.
+        -- While dragging a parent, its subtree moves
         -- with it at reduced opacity.
 }
 

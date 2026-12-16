@@ -25,7 +25,7 @@ function semanticContext(nlu, config) {
     config?.domainContext?.trim() ? `Context of use: ${config.domainContext.trim()}` : '',
     config?.geoContext?.region ? `Geographic context: ${config.geoContext.region}` : '',
     nlu ? `Semantic analysis (reference only, never render its text): ${typeof nlu === 'string' ? nlu : JSON.stringify(nlu)}` : '',
-    'Preserve the communicative intention. Follow the chosen elements and spatial composition; use the context to interpret them, not to add unrelated objects. Derive audience, medium and viewing conditions only from the supplied context. Do not draw analysis text or identifiers.',
+    'Preserve the communicative intention. Precedence when they disagree: the visual elements decide what appears, the spatial composition decides only how it is arranged, and the semantic analysis only helps interpret them. Leave out anything that the composition or the analysis mentions but the visual elements do not list. Derive audience, medium and viewing conditions only from the supplied context. Do not draw analysis text or identifiers.',
   ].filter(Boolean).join('\n');
 }
 
@@ -68,6 +68,16 @@ export function composeRecraftPrompt(elements, prompt, utterance, nlu, config) {
   if (full.length > 10000) throw new Error('Recraft prompt exceeds 10000 characters; shorten the composition explicitly.');
   return full;
 }
+
+/**
+ * Evidence of what the image model received, stored with the image it produced.
+ * Built where the request is sent (browser services and batch worker).
+ */
+export const imageRequestOf = (request, row) => ({
+  ...request,
+  ...(row?.promptStale ? { promptStale: true } : {}),
+  createdAt: new Date().toISOString(),
+});
 
 /** Fixed canvas for Quiver: `attributes.viewBox` asks for it; the prose repeats it. */
 export const QUIVER_VIEWBOX = Object.freeze({ minX: 0, minY: 0, width: 512, height: 512 });

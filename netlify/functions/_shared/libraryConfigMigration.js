@@ -12,10 +12,9 @@
  *   - with `pins: 'drop'` (templates), every declared model is removed: a
  *     template follows the defaults of the version that imports it. Rows keep
  *     the model that actually produced them;
- *   - legacy `svgStyles` become `svgStyleDefs` when `baseStyleDefs` is given.
- *     Colours are kept BY ROLE: the darkest legacy class repaints `.k` and the
- *     lightest repaints `.f` (older libraries named them the other way round),
- *     any other class is added as its own definition.
+ *   - per-library styles (`svgStyles`, `svgStyleDefs`, `svgKeyframes`) are
+ *     removed: every library uses the atomic framework (services/svgFramework.ts)
+ *     and each certified SVG carries the rules it uses.
  *
  * No other field is touched; the input is not mutated.
  */
@@ -31,48 +30,12 @@ function fromImageModel(imageModel) {
   return 'gemini-2.5-flash-image';
 }
 
-const CSS_PROPERTY = { strokeWidth: 'stroke-width', strokeLinecap: 'stroke-linecap', strokeLinejoin: 'stroke-linejoin' };
-
-function lightness(hex) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? ''));
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-}
-
-let ruleSeq = 0;
-function rulesFrom(style) {
-  return Object.entries(style)
-    .filter(([, v]) => v !== undefined && v !== null && v !== '')
-    .map(([k, v]) => ({ id: `migrated-${++ruleSeq}`, property: CSS_PROPERTY[k] ?? k, value: String(v) }));
-}
-
-function convertStyles(svgStyles, baseStyleDefs) {
-  const entries = Object.entries(svgStyles).filter(([, s]) => s && typeof s === 'object');
-  const lit = entries.map(([cls, s]) => ({ cls, s, l: lightness(s.fill) })).filter(e => e.l !== null);
-  const dark = lit.length ? lit.reduce((a, b) => (b.l < a.l ? b : a)) : null;
-  const light = lit.length > 1 ? lit.reduce((a, b) => (b.l > a.l ? b : a)) : null;
-  const defs = baseStyleDefs.map(d => ({ ...d, selectors: [...d.selectors], rules: d.rules.map(r => ({ ...r })) }));
-  const repaint = (selector, style) => {
-    const def = defs.find(d => d.selectors.includes(selector));
-    if (def) def.rules = rulesFrom(style);
-    else defs.push({ id: `migrated-${selector.slice(1)}`, selectors: [selector], rules: rulesFrom(style) });
-  };
-  if (dark) repaint('.k', dark.s);
-  if (light && light !== dark) repaint('.f', light.s);
-  for (const [cls, s] of entries) {
-    if ((dark && cls === dark.cls) || (light && cls === light.cls)) continue;
-    repaint(`.${cls}`, s);
-  }
-  return defs;
-}
-
 /**
  * @param {object} config  stored or template GlobalConfig
- * @param {{ pins?: 'keep' | 'drop', baseStyleDefs?: object[] }} [options]
+ * @param {{ pins?: 'keep' | 'drop' }} [options]
  * @returns {{ config: object, changes: string[] }}
  */
-export function migrateLibraryConfig(config, { pins = 'keep', baseStyleDefs } = {}) {
+export function migrateLibraryConfig(config, { pins = 'keep' } = {}) {
   const next = { ...(config ?? {}) };
   const changes = [];
 
@@ -112,12 +75,10 @@ export function migrateLibraryConfig(config, { pins = 'keep', baseStyleDefs } = 
     }
   }
 
-  if (next.svgStyles && typeof next.svgStyles === 'object' && baseStyleDefs) {
-    if (!Array.isArray(next.svgStyleDefs) || next.svgStyleDefs.length === 0) {
-      next.svgStyleDefs = convertStyles(next.svgStyles, baseStyleDefs);
-      changes.push(`svgStyles (${Object.keys(next.svgStyles).join(', ')}) → svgStyleDefs`);
-    }
-    delete next.svgStyles;
+  for (const field of ['svgStyles', 'svgStyleDefs', 'svgKeyframes']) {
+    if (next[field] === undefined) continue;
+    delete next[field];
+    changes.push(`${field} removed (atomic style framework)`);
   }
 
   return { config: next, changes };

@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import {
-    INITIAL_STYLES,
     INITIAL_KEYFRAMES,
     generateCssString,
     type StyleDefinition,
     type KeyframeDefinition,
 } from '@style-editor/lib';
+import { FRAMEWORK_STYLES, applyClass, translateLegacyClasses, type Dimension } from '../services/svgFramework';
 import {
     getSvgStyleText,
     parseCssToStyleDefinitions,
@@ -19,11 +19,20 @@ import {
     removeShapeRules,
     citedClassNames,
     styleIsCited,
+    getShapeRule,
     type OverrideMap,
 } from '../utils/styleUtils';
 import { flattenGroupTransforms } from '../utils/svgNormalizer';
-import { parsePathToNodes, serializeNodesToPath } from '../utils/pathParser';
-import { applyBoolean, applyBooleanN, applySimplify, type BooleanOp } from '../services/svgBooleanOps';
+import { parsePathToNodes, parsePolygonToNodes, serializeNodesToPath, serializeNodesToPolygon, type ParsedNode } from '../utils/pathParser';
+import { cutAtNodes, explode, removeCollinear, setSmooth } from '../utils/nodeOps';
+import { simplifyPath } from '../utils/pathSimplify';
+
+/** Deviation nobody sees: 0.75 units on a 1024-wide canvas, scaled to the document's viewBox. */
+function canvasTolerance(svg: Element | null): number {
+    const w = Number((svg?.getAttribute('viewBox') ?? '').split(/[\s,]+/)[2]) || Number(svg?.getAttribute('width')) || 1024;
+    return 0.75 * w / 1024;
+}
+import { applyBoolean, applyBooleanN, type BooleanOp } from '../services/svgBooleanOps';
 import { refuseIfBreaking, type SemanticRefusal } from '../components/SVGEditor/editor/semanticGuard';
 import {
     getAbsolutePathData,
@@ -57,11 +66,19 @@ export interface Viewport {
 
 const ZOOM_STEP = 1.1;
 const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 8;
+const MAX_ZOOM = 32;
 const LEFT_PANEL = 288;
 const RIGHT_PANEL = 320;
 const HEADER_HEIGHT = 64;
 const FIT_PADDING = 40;
+
+/** Middle of the canvas area between the side panels, in window coordinates. */
+function visibleCenter(): { x: number; y: number } {
+    return {
+        x: LEFT_PANEL + (window.innerWidth - LEFT_PANEL - RIGHT_PANEL) / 2,
+        y: HEADER_HEIGHT + (window.innerHeight - HEADER_HEIGHT) / 2,
+    };
+}
 
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
@@ -108,6 +125,8 @@ export interface EditorState {
         elementType: 'path' | 'polygon' | 'polyline' | 'line' | 'unsupported';
     } | null;
     selectedNodeIndex: number | null;
+    /** Anchors selected in node editing (indices into the parsed path). */
+    selectedNodeIndices: number[];
     pathEditTool: 'select' | 'add' | 'delete';
 
     // Display modes
@@ -160,7 +179,8 @@ export interface EditorState {
     // Simplify (smart paths): refit polylines back to Bezier curves with
     // Schneider's algorithm. Reduces node count and classifies vertices.
     // Operates on each selected geometric element independently.
-    applySimplifyOperation: (tolerance?: number) => { ok: boolean; reason?: string };
+    /** Same drawing with fewer nodes (utils/pathSimplify); saved = nodes removed. */
+    applySimplifyOperation: (tolerance?: number) => { ok: boolean; saved: number; reason?: string };
 
     // Class application (additive, does NOT strip inline styles)
     addClassToElement: (elementId: string, className: string) => void;
@@ -178,6 +198,8 @@ export interface EditorState {
     // Two-level style actions
     // @see CSS_STYLING_ARCHITECTURE.md
     citeClass: (elementId: string, className: string) => void;
+    /** Sets one dimension of the atomic framework (fill, stroke…) on an element; cls null clears it. One undo step. */
+    applyFrameworkClass: (elementIds: string | string[], cls: string | null, dim?: Dimension) => void;
     unciteClass: (elementId: string, className: string) => void;
     setLocalOverride: (elementId: string, className: string, declarations: Record<string, string>) => void;
     restoreClassToLibrary: (elementId: string, className: string) => void;
@@ -209,6 +231,11 @@ export interface EditorState {
     zoomOut: () => void;
     zoomToFit: (windowW: number, windowH: number) => void;
     zoomToPoint: (factor: number, clientX: number, clientY: number, stageRect: DOMRect) => void;
+    /** Fits a canvas-coordinate rectangle into the visible area (zoom window). */
+    zoomToRect: (x0: number, y0: number, x1: number, y1: number) => void;
+    /** One-shot zoom-window tool: the next drag on the canvas zooms to that area. */
+    zoomWindowArmed: boolean;
+    setZoomWindowArmed: (armed: boolean) => void;
 
     // Element manipulation actions
     duplicateElement: (id: string) => void;
@@ -221,6 +248,13 @@ export interface EditorState {
     updatePathData: (elementId: string, newPathData: string) => void;
     convertShapeToPath: (elementId: string) => void;
     setSelectedNodeIndex: (index: number | null) => void;
+    setSelectedNodes: (indices: number[]) => void;
+    /** Splits the edited path into one path per outer subpath; returns the piece count (0 = nothing done). */
+    explodePath: () => number;
+    /** Cuts the edited path at the selected anchors into separate paths; returns the piece count. */
+    cutPathAtNodes: () => number;
+    /** Removes collinear and repeated anchors from the edited path; returns how many. */
+    optimizePath: (tolerance?: number) => number;
     setPathEditTool: (tool: 'select' | 'add' | 'delete') => void;
     toggleNodeSmooth: () => void;
 
@@ -316,6 +350,42 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
     // Every edit passes the semantic guard: on a structured SVG, a change that
     // would break a binding is refused and reported (semanticGuard.ts). Only
     // loading a document skips it. Returns whether the change was applied.
+    /**
+     * Replaces the edited path with the pieces split() returns: the first keeps
+     * the element (id, classes), the rest are copies inserted right after it,
+     * each with a copy of the element's per-shape colour rule.
+     */
+    const splitEditedPath = (split: (nodes: ParsedNode[]) => ParsedNode[][] | null): number => {
+        const { svgDocument, svgSource, pathEditMode } = get();
+        if (!svgDocument || pathEditMode?.elementType !== 'path') return 0;
+        const doc = new DOMParser().parseFromString(svgDocument, 'image/svg+xml');
+        const el = doc.getElementById(pathEditMode.elementId);
+        const d = el?.getAttribute('d');
+        if (!el || !d) return 0;
+        const pieces = split(parsePathToNodes(d));
+        if (!pieces || pieces.length < 2) return 0;
+        el.setAttribute('d', serializeNodesToPath(pieces[0]));
+        const style = doc.getElementsByTagName('style')[0];
+        const shape = style ? getShapeRule(style.textContent ?? '', el.id) : null;
+        let after: Element = el;
+        for (const piece of pieces.slice(1)) {
+            const copy = el.cloneNode(false) as Element;
+            let k = 2;
+            while (doc.getElementById(`${el.id}-${k}`)) k++;
+            copy.setAttribute('id', `${el.id}-${k}`);
+            copy.setAttribute('d', serializeNodesToPath(piece));
+            after.parentNode!.insertBefore(copy, after.nextSibling);
+            after = copy;
+            if (style && shape) {
+                style.textContent += `\n#${copy.getAttribute('id')} { ${Object.entries(shape).map(([k, v]) => `${k}: ${v};`).join(' ')} }`;
+            }
+        }
+        const svg = new XMLSerializer().serializeToString(doc);
+        if (!commitSvg(svgSource === 'raw' ? svg : applyUsedStylesToSvg(svg, get().styleDefinitions, get().keyframes))) return 0;
+        set({ selectedNodeIndex: null, selectedNodeIndices: [] });
+        return pieces.length;
+    };
+
     const commitSvg = (svg: string, guard = true): boolean => {
         const previous = get().svgDocument;
         if (guard && previous && previous !== svg) {
@@ -390,7 +460,7 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
     const resolveStylesForSvg = (svg: string) => {
         const cssText = getSvgStyleText(svg);
         const parsed = cssText.trim() ? parseCssToStyleDefinitions(cssText) : [];
-        const baseStyles = get().styleDefinitions.length > 0 ? get().styleDefinitions : INITIAL_STYLES;
+        const baseStyles = get().styleDefinitions.length > 0 ? get().styleDefinitions : FRAMEWORK_STYLES;
         if (parsed.length > 0) {
             return mergeStyles(baseStyles, parsed);
         }
@@ -403,13 +473,13 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
         svgSource: null,
         selectedElementId: null,
         selectedElementIds: new Set<string>(),
-        styleDefinitions: INITIAL_STYLES,
+        styleDefinitions: FRAMEWORK_STYLES,
         keyframes: INITIAL_KEYFRAMES,
         stylesVersion: 0,
         overrideMap: new Map(),
         libraryValues: new Map(),
         pathEditMode: null,
-        selectedNodeIndex: null,
+        selectedNodeIndex: null, selectedNodeIndices: [],
         pathEditTool: 'select',
         outlineMode: false,
         activeTool: 'select',
@@ -442,9 +512,12 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                 return;
             }
 
-            const styles = resolveStylesForSvg(withIds);
+            // Old composite classes (.k, .red, .dashed…) become their atomic
+            // expansion; the rebuild below then drops the old rules.
+            const atomic = translateLegacyClasses(withIds);
+            const styles = resolveStylesForSvg(atomic);
             const keyframes = get().keyframes.length > 0 ? get().keyframes : INITIAL_KEYFRAMES;
-            const nextSvg = applyUsedStylesToSvg(withIds, styles, keyframes);
+            const nextSvg = applyUsedStylesToSvg(atomic, styles, keyframes);
             const overrideMap = parseOverrideRules(getSvgStyleText(nextSvg));
             const libraryValues = buildLibraryValuesMap(styles);
             set((state) => ({
@@ -799,7 +872,7 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
         // @see specs/svg-boolean-operations.allium
         applyBooleanOperation: (op: BooleanOp) => {
             const { svgDocument, selectedElementIds, selectedElementId } = get();
-            if (!svgDocument) return { ok: false, reason: 'No SVG loaded' };
+            if (!svgDocument) return { ok: false, saved: 0, reason: 'No SVG loaded' };
 
             const ids = selectedElementIds.size > 0
                 ? Array.from(selectedElementIds)
@@ -935,9 +1008,9 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
         // Refit polylines back to Bezier curves with paper.js's Schneider-fit
         // simplifier. Operates on each selected <path> in place; non-path
         // elements are skipped (they don't have polyline noise to clean up).
-        applySimplifyOperation: (tolerance: number = 0.5) => {
+        applySimplifyOperation: (tolerance?: number) => {
             const { svgDocument, selectedElementIds, selectedElementId, pathEditMode } = get();
-            if (!svgDocument) return { ok: false, reason: 'No SVG loaded' };
+            if (!svgDocument) return { ok: false, saved: 0, reason: 'No SVG loaded' };
 
             // While in path edit mode the canonical "selection" is the path
             // being edited. Fall back to it when the regular selection is empty.
@@ -946,27 +1019,28 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                 : selectedElementId ? [selectedElementId]
                 : pathEditMode?.elementId ? [pathEditMode.elementId]
                 : [];
-            if (ids.length === 0) return { ok: false, reason: 'No selection' };
+            if (ids.length === 0) return { ok: false, saved: 0, reason: 'No selection' };
 
             const doc = new DOMParser().parseFromString(svgDocument, 'image/svg+xml');
             const svgRoot = doc.querySelector('svg');
-            if (!svgRoot) return { ok: false, reason: 'Invalid SVG document' };
+            if (!svgRoot) return { ok: false, saved: 0, reason: 'Invalid SVG document' };
 
-            let touched = 0;
+            let touched = 0, saved = 0;
             for (const id of ids) {
                 const el = doc.querySelector(`#${CSS.escape(id)}`);
                 if (!el) continue;
                 if (el.tagName.toLowerCase() !== 'path') continue;
                 const currentD = el.getAttribute('d');
                 if (!currentD) continue;
-                const simplified = applySimplify(currentD, tolerance);
-                if (!simplified) continue;
+                const { d: simplified, saved: n } = simplifyPath(currentD, tolerance ?? canvasTolerance(svgRoot));
+                if (n === 0) continue;
                 el.setAttribute('d', simplified);
+                saved += n;
                 touched++;
             }
 
             if (touched === 0) {
-                return { ok: false, reason: 'Selection has no <path> elements to simplify' };
+                return { ok: false, saved: 0, reason: 'Nothing to simplify without changing the drawing' };
             }
 
             const serialized = new XMLSerializer().serializeToString(doc);
@@ -977,7 +1051,8 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                 get().keyframes
             );
             commitSvg(nextSvg);
-            return { ok: true };
+            set({ selectedNodeIndex: null, selectedNodeIndices: [] });
+            return { ok: true, saved };
         },
 
         addClassToElement: (elementId: string, className: string) => {
@@ -1070,6 +1145,23 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
          * and garbage-collects the library rule if no element uses the class anymore.
          * @see CSS_STYLING_ARCHITECTURE.md — UNCITE + Garbage Collection
          */
+        applyFrameworkClass: (elementIds, cls, dim) => {
+            let svg = get().svgDocument;
+            if (!svg) return;
+            const ids = typeof elementIds === 'string' ? [elementIds] : elementIds;
+            for (const id of ids) {
+                const current = getElementClassesFromSvg(svg, id);
+                const next = applyClass(current, cls, dim);
+                svg = updateElementClassesInSvg(svg, id, next);
+                for (const gone of current.filter(c => !next.includes(c))) svg = removeOverrideRule(svg, id, gone);
+            }
+            svg = applyUsedStylesToSvg(svg, get().styleDefinitions, get().keyframes);
+            // A per-shape colour (#id { fill }) outranks any class: a new fill replaces it.
+            if (dim === 'fill' || cls?.startsWith('fill-')) svg = removeShapeRules(svg, ids);
+            set({ overrideMap: parseOverrideRules(getSvgStyleText(svg)) });
+            commitSvg(svg);
+        },
+
         unciteClass: (elementId: string, className: string) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
@@ -1191,15 +1283,33 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
             set({ viewport: { ...get().viewport, ...partial } });
         },
 
+        // Buttons and Cmd +/- zoom about the middle of the visible canvas, so
+        // what is in view stays in view (the stage is fixed at the window's origin).
         zoomIn: () => {
-            const { zoom } = get().viewport;
-            set({ viewport: { ...get().viewport, zoom: clampZoom(zoom * ZOOM_STEP), fitMode: false } });
+            const c = visibleCenter();
+            get().zoomToPoint(ZOOM_STEP * ZOOM_STEP, c.x, c.y, new DOMRect(0, 0, 0, 0));
         },
 
         zoomOut: () => {
-            const { zoom } = get().viewport;
-            set({ viewport: { ...get().viewport, zoom: clampZoom(zoom / ZOOM_STEP), fitMode: false } });
+            const c = visibleCenter();
+            get().zoomToPoint(1 / (ZOOM_STEP * ZOOM_STEP), c.x, c.y, new DOMRect(0, 0, 0, 0));
         },
+
+        zoomToRect: (x0, y0, x1, y1) => {
+            const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+            if (w < 1e-6 || h < 1e-6) return;
+            const availW = Math.max(1, window.innerWidth - LEFT_PANEL - RIGHT_PANEL - FIT_PADDING * 2);
+            const availH = Math.max(1, window.innerHeight - HEADER_HEIGHT - FIT_PADDING * 2);
+            const zoom = clampZoom(Math.min(availW / w, availH / h));
+            const left = Math.min(x0, x1), top = Math.min(y0, y1);
+            set({ zoomWindowArmed: false, viewport: { ...get().viewport, zoom, fitMode: false,
+                panX: LEFT_PANEL + FIT_PADDING + (availW - w * zoom) / 2 - left * zoom,
+                panY: HEADER_HEIGHT + FIT_PADDING + (availH - h * zoom) / 2 - top * zoom,
+            } });
+        },
+
+        zoomWindowArmed: false,
+        setZoomWindowArmed: (armed) => set({ zoomWindowArmed: armed }),
 
         zoomToFit: (windowW, windowH) => {
             const { canvasWidth, canvasHeight } = get().viewport;
@@ -1307,11 +1417,11 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
             const elementType = supportedDirectly.includes(tag)
                 ? tag as 'path' | 'polygon' | 'polyline' | 'line'
                 : unsupported.includes(tag) ? 'unsupported' as const : 'unsupported' as const;
-            set({ pathEditMode: { elementId, elementType }, selectedNodeIndex: null, pathEditTool: 'select', activeTool: 'node' });
+            set({ pathEditMode: { elementId, elementType }, selectedNodeIndex: null, selectedNodeIndices: [], pathEditTool: 'select', activeTool: 'node' });
         },
 
         exitPathEditMode: () => {
-            set({ pathEditMode: null, selectedNodeIndex: null, pathEditTool: 'select', activeTool: 'select' });
+            set({ pathEditMode: null, selectedNodeIndex: null, selectedNodeIndices: [], pathEditTool: 'select', activeTool: 'select' });
         },
 
         updatePathData: (elementId: string, newPathData: string) => {
@@ -1371,12 +1481,38 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                 el.parentNode?.replaceChild(path, el);
                 const svg = new XMLSerializer().serializeToString(doc);
                 commitSvg(svg);
-                set({ pathEditMode: { elementId, elementType: 'path' }, selectedNodeIndex: null });
+                set({ pathEditMode: { elementId, elementType: 'path' }, selectedNodeIndex: null, selectedNodeIndices: [] });
             }
         },
 
         setSelectedNodeIndex: (index: number | null) => {
-            set({ selectedNodeIndex: index });
+            set({ selectedNodeIndex: index, selectedNodeIndices: index == null ? [] : [index] });
+        },
+
+        setSelectedNodes: (indices: number[]) => {
+            set({ selectedNodeIndices: indices, selectedNodeIndex: indices.length === 1 ? indices[0] : null });
+        },
+
+        explodePath: () => splitEditedPath(nodes => explode(nodes)),
+
+        cutPathAtNodes: () => splitEditedPath(nodes => cutAtNodes(nodes, get().selectedNodeIndices)),
+
+        optimizePath: (tolerance?: number) => {
+            const { svgDocument, pathEditMode } = get();
+            if (!svgDocument || !pathEditMode) return 0;
+            const doc = new DOMParser().parseFromString(svgDocument, 'image/svg+xml');
+            const el = doc.getElementById(pathEditMode.elementId);
+            if (!el) return 0;
+            const tag = el.tagName.toLowerCase();
+            const source = tag === 'path' ? el.getAttribute('d') : el.getAttribute('points');
+            if (!source || !['path', 'polygon', 'polyline'].includes(tag)) return 0;
+            const parsed = tag === 'path' ? parsePathToNodes(source) : parsePolygonToNodes(source);
+            const { nodes, removed } = removeCollinear(parsed, tolerance ?? canvasTolerance(doc.documentElement));
+            if (removed > 0) {
+                get().updatePathData(el.id, tag === 'path' ? serializeNodesToPath(nodes) : serializeNodesToPolygon(nodes));
+                set({ selectedNodeIndex: null, selectedNodeIndices: [] });
+            }
+            return removed;
         },
 
         setPathEditTool: (tool: 'select' | 'add' | 'delete') => {
@@ -1384,74 +1520,15 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
         },
 
         toggleNodeSmooth: () => {
-            const { svgDocument, svgSource, pathEditMode, selectedNodeIndex, styleDefinitions, keyframes } = get();
-            if (!svgDocument || !pathEditMode || selectedNodeIndex == null) return;
-
-            const doc = new DOMParser().parseFromString(svgDocument, 'image/svg+xml');
-            const el = doc.getElementById(pathEditMode.elementId);
-            if (!el || el.tagName.toLowerCase() !== 'path') return;
-
-            const d = el.getAttribute('d');
+            const { svgDocument, pathEditMode, selectedNodeIndices } = get();
+            if (!svgDocument || pathEditMode?.elementType !== 'path' || selectedNodeIndices.length === 0) return;
+            const el = new DOMParser().parseFromString(svgDocument, 'image/svg+xml').getElementById(pathEditMode.elementId);
+            const d = el?.getAttribute('d');
             if (!d) return;
-
             const nodes = parsePathToNodes(d);
-            const node = nodes[selectedNodeIndex];
-            if (!node || node.command === 'M' || node.command === 'Z') return;
-
-            const hasHandles = node.cp1 || node.cp2;
-
-            if (!hasHandles || node.kind === 'anchor-corner') {
-                // Corner → Smooth: convert to C with 1/3-offset control points
-                const prev = selectedNodeIndex > 0 ? nodes[selectedNodeIndex - 1] : null;
-                const next = selectedNodeIndex < nodes.length - 1 ? nodes[selectedNodeIndex + 1] : null;
-
-                // Convert incoming segment (prev → this) to cubic
-                if (prev) {
-                    node.command = 'C';
-                    node.cp1 = {
-                        x: prev.anchor.x + (node.anchor.x - prev.anchor.x) / 3,
-                        y: prev.anchor.y + (node.anchor.y - prev.anchor.y) / 3,
-                    };
-                    node.cp2 = {
-                        x: prev.anchor.x + (node.anchor.x - prev.anchor.x) * 2 / 3,
-                        y: prev.anchor.y + (node.anchor.y - prev.anchor.y) * 2 / 3,
-                    };
-                }
-
-                // Convert outgoing segment (this → next) to cubic, ensure smoothness
-                if (next && (next.command === 'L' || next.command === 'M')) {
-                    next.command = 'C';
-                    // "out" handle: reflect in-handle through this anchor for collinearity
-                    if (node.cp2) {
-                        next.cp1 = {
-                            x: 2 * node.anchor.x - node.cp2.x,
-                            y: 2 * node.anchor.y - node.cp2.y,
-                        };
-                    } else {
-                        next.cp1 = {
-                            x: node.anchor.x + (next.anchor.x - node.anchor.x) / 3,
-                            y: node.anchor.y + (next.anchor.y - node.anchor.y) / 3,
-                        };
-                    }
-                    next.cp2 = {
-                        x: node.anchor.x + (next.anchor.x - node.anchor.x) * 2 / 3,
-                        y: node.anchor.y + (next.anchor.y - node.anchor.y) * 2 / 3,
-                    };
-                }
-
-                node.kind = 'anchor-smooth';
-            } else {
-                // Smooth/Asymm → Corner: remove handles, revert to L
-                node.command = 'L';
-                node.cp1 = undefined;
-                node.cp2 = undefined;
-                node.kind = 'anchor-corner';
-            }
-
-            el.setAttribute('d', serializeNodesToPath(nodes));
-            const svg = new XMLSerializer().serializeToString(doc);
-            const nextSvg = svgSource === 'raw' ? svg : applyUsedStylesToSvg(svg, styleDefinitions, keyframes);
-            commitSvg(nextSvg);
+            // Mixed selection → all smooth; all smooth → all corner.
+            const smooth = selectedNodeIndices.some(i => nodes[i] && nodes[i].kind !== 'anchor-smooth');
+            get().updatePathData(pathEditMode.elementId, serializeNodesToPath(setSmooth(nodes, selectedNodeIndices, smooth)));
         },
 
         undo: () => {
@@ -1463,7 +1540,7 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                     svgDocument: svg,
                     historyIndex: newIndex,
                     styleDefinitions: mergeStyles(
-                        state.styleDefinitions.length > 0 ? state.styleDefinitions : INITIAL_STYLES,
+                        state.styleDefinitions.length > 0 ? state.styleDefinitions : FRAMEWORK_STYLES,
                         parseCssToStyleDefinitions(getSvgStyleText(svg))
                     ),
                     keyframes: state.keyframes.length > 0 ? state.keyframes : INITIAL_KEYFRAMES,
@@ -1483,7 +1560,7 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                     svgDocument: svg,
                     historyIndex: newIndex,
                     styleDefinitions: mergeStyles(
-                        state.styleDefinitions.length > 0 ? state.styleDefinitions : INITIAL_STYLES,
+                        state.styleDefinitions.length > 0 ? state.styleDefinitions : FRAMEWORK_STYLES,
                         parseCssToStyleDefinitions(getSvgStyleText(svg))
                     ),
                     keyframes: state.keyframes.length > 0 ? state.keyframes : INITIAL_KEYFRAMES,
@@ -1526,13 +1603,13 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                 svgSource: null,
                 selectedElementId: null,
                 selectedElementIds: new Set<string>(),
-                styleDefinitions: INITIAL_STYLES,
+                styleDefinitions: FRAMEWORK_STYLES,
                 keyframes: INITIAL_KEYFRAMES,
                 stylesVersion: 0,
                 overrideMap: new Map(),
                 libraryValues: new Map(),
                 pathEditMode: null,
-                selectedNodeIndex: null,
+                selectedNodeIndex: null, selectedNodeIndices: [],
                 pathEditTool: 'select',
                 outlineMode: false,
                 activeTool: 'select',

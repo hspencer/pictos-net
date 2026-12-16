@@ -12,7 +12,7 @@ import {
   Upload, Download, Trash2, Terminal, RefreshCw, ChevronDown,
   Play, BookOpen, Search, FileDown, Square, Settings,
   X, Code, Plus, FileText, Maximize, Copy, BrainCircuit, PlusCircle, CornerDownRight, Image as ImageIcon,
-  Library, ScreenShare, Globe, HelpCircle, ExternalLink, Palette, GripVertical, Edit,
+  Library, ScreenShare, Globe, HelpCircle, ExternalLink, GripVertical, Edit,
   ChevronLeft, ChevronRight, ArrowUp, FileCode, Layers, UserRound, LogOut, History,
   List, LayoutGrid, Clock, Scan, CheckCircle2, XCircle, Wifi
 } from 'lucide-react';
@@ -25,8 +25,7 @@ import { generateImage } from './services/imageGenerationService';
 import * as Batch from './services/batchService';
 import { ExternalProviderQuotaError, ProviderRequestError, QuotaExceededError, callCheck } from './services/aiClient';
 import { GenerationModel, OpenAIImageQuality, DEFAULT_GENERATION_MODEL, GENERATION_MODEL_LABELS, Phase3Result, getModelFamily, configuredModel } from './types';
-import { structureSVG } from './services/svgStructureService';
-import { citedClassNames } from './utils/styleUtils';
+import { withGuessedConcepts, structureSVG } from './services/svgStructureService';
 import { applySvgSafeUpdate, captureSvgSource, prepareSvgPromotion, prepareSvgDraft, observedSvgProvenance, svgForEditing, prepareSvgEditorUpdate } from './services/svgCanonical';
 import { certifyDraft, draftIssues, ensureDraftGroups } from './services/svgDraftCertification';
 import { verifySvgReference, createSvgReference } from './schemas/pictos-svg-schema/index.js';
@@ -36,15 +35,13 @@ import { useTranslation } from './hooks/useTranslation';
 import { useDialogA11y } from './hooks/useDialogA11y';
 import type { Locale } from './locales';
 import { SVGGenerator } from './components/SVGGenerator';
+import { BTN_PRIMARY } from './components/ui/classes';
 import useSVGLibrary from './hooks/useSVGLibrary';
-import { StyleEditor } from './components/PictoForge/StyleEditor';
 import { GeoAutocomplete } from './components/GeoAutocomplete';
 import * as IndexedDBService from './services/indexedDBService';
 import * as libraryService from './services/libraryService';
 import { createGraphDump, GRAPH_DUMP_SCHEMA_VERSION, rekeyBoardsForLibrary } from './services/libraryTransferService';
-import { INITIAL_STYLES } from './lib/style-editor/lib/constants';
 import { migrateLibraryConfig } from './netlify/functions/_shared/libraryConfigMigration.js';
-import { INITIAL_KEYFRAMES } from './lib/style-editor/lib/keyframeConstants';
 import packageJson from './package.json';
 import { SVGEditorModal } from './components/SVGEditor/SVGEditorModal';
 import OnboardingModal from './components/OnboardingModal';
@@ -274,18 +271,6 @@ function getDefaultStylePrompt(lang: string): string {
  * happened to be open before. New libraries silently adopted the previous
  * library's palette. Merging over this constant keeps libraries self-contained.
  */
-/** Class names cited by the library's visible SVG artifacts (one row excluded). */
-function classesCitedByRows(rows: RowData[], excludeRowId: string | null): Set<string> {
-  const out = new Set<string>();
-  for (const r of rows) {
-    if (r.id === excludeRowId) continue;
-    for (const svg of [r.structuredSvgDiscarded ? undefined : r.structuredSvg, r.structuredSvgDraft, r.rawSvgDiscarded ? undefined : r.rawSvg]) {
-      if (svg) citedClassNames(svg).forEach(c => out.add(c));
-    }
-  }
-  return out;
-}
-
 const DEFAULT_APP_CONFIG: GlobalConfig = {
   lang: 'es-419',
   generationModel: DEFAULT_GENERATION_MODEL,
@@ -295,8 +280,6 @@ const DEFAULT_APP_CONFIG: GlobalConfig = {
   visualStylePrompt: getDefaultStylePrompt('es-419'),
   geoContext: { lat: '-33.0245', lng: '-71.5518', region: 'Viña del Mar, CL' },
 
-  svgStyleDefs: INITIAL_STYLES,
-  svgKeyframes: INITIAL_KEYFRAMES,
   recording: { enabled: false },
   paletteColors: DEFAULT_PALETTE,
   advancedConfigOpen: false,
@@ -355,7 +338,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     affectedCount: number;
   } | null>(null);
   const [focusMode, setFocusMode] = useState<{ step: 'nlu' | 'visual' | 'produce' | 'format', rowId: string } | null>(null);
-  const [showStyleEditor, setShowStyleEditor] = useState(false);
   const [pdfExportProgress, setPdfExportProgress] = useState<PdfProgress | null>(null);
   const pdfExportAbortRef = useRef<AbortController | null>(null);
   const [reduceMotion, setReduceMotion] = useState(() => {
@@ -411,6 +393,9 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     title: string;
     message: string;
     onConfirm: () => void;
+    confirmLabel?: string;
+    /** Optional second way forward, shown between cancel and confirm. */
+    alternative?: { label: string; onSelect: () => void };
   }>({
     isOpen: false,
     title: '',
@@ -456,13 +441,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     svgSource: null,
   });
 
-  // Classes the library's pictograms cite: their styles cannot leave the
-  // palette. The row open in the SVG editor counts with its live document.
-  const styleEditorOpen = showStyleEditor || svgEditorState.isOpen;
-  const classesInUse = useMemo(
-    () => (styleEditorOpen ? classesCitedByRows(rows, svgEditorState.rowId) : undefined),
-    [styleEditorOpen, rows, svgEditorState.rowId],
-  );
 
   const [vectorizerState, setVectorizerState] = useState<{ isOpen: boolean; rowId: string | null }>({ isOpen: false, rowId: null });
 
@@ -483,7 +461,10 @@ const App: React.FC<AppProps> = ({ authUser }) => {
 
   useEffect(() => {
     const loadData = async () => {
-      // ── Step 0: migration check ──────────────────────────────────────────────
+      // ── Step 0: row metadata from IndexedDB, migration check ─────────────────
+      let rowsReadable = true;
+      try { await libraryService.hydrateLibraryRows(); }
+      catch (e) { rowsReadable = false; console.error('[init] could not read library rows from IndexedDB', e); }
       if (libraryService.needsMigration()) {
         await libraryService.migrateFromSingleLibrary();
       }
@@ -494,7 +475,8 @@ const App: React.FC<AppProps> = ({ authUser }) => {
 
       // Determine which library to open: the previously active one, or the first
       const savedActiveId = localStorage.getItem(libraryService.ACTIVE_LIBRARY_KEY);
-      const targetId = (savedActiveId && index.find(l => l.id === savedActiveId))
+      // Unreadable rows: stay on the home screen (opening one retries) instead of showing it empty.
+      const targetId = (rowsReadable && savedActiveId && index.find(l => l.id === savedActiveId))
         ? savedActiveId
         : null;
 
@@ -529,11 +511,13 @@ const App: React.FC<AppProps> = ({ authUser }) => {
 
       // ── Step 4: binary data (IndexedDB, async → merge when ready) ────────────
       if (loadedRows.length > 0) {
+        const seq = openSeqRef.current;
         try {
           const [bitmapsMap, svgsMap] = await Promise.all([
             IndexedDBService.getAllBitmapsForLibrary(targetId),
             IndexedDBService.getAllSvgsForLibrary(targetId),
           ]);
+          if (seq !== openSeqRef.current) return; // another library was opened meanwhile
           const hasBinaryData = bitmapsMap.size > 0 || svgsMap.size > 0;
           if (hasBinaryData) {
             setRows((prev: RowData[]) => libraryService.mergeLibraryMedia(prev, bitmapsMap, svgsMap));
@@ -572,6 +556,9 @@ const App: React.FC<AppProps> = ({ authUser }) => {
   // Tracks the last in-flight saveBitmapsBatch promise so openLibrary can
   // chain its IDB read behind any concurrent write (race: flush → compress → write).
   const pendingBitmapWriteRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingBitmapLibraryRef = useRef<string | null>(null);
+  // Bumped on every open/close: a load that finishes late must not touch the library now on screen.
+  const openSeqRef = useRef(0);
   const flushPendingSave = useCallback(() => {
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
     const fn = pendingSaveRef.current;
@@ -638,6 +625,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         .filter((row: RowData) => row.bitmap)
         .map((row: RowData) => ({ id: row.id, bitmap: row.bitmap!, libraryId: activeLibraryId }));
       if (bitmapEntries.length > 0) {
+        pendingBitmapLibraryRef.current = activeLibraryId;
         pendingBitmapWriteRef.current = IndexedDBService.saveBitmapsBatch(bitmapEntries)
           .catch(err => console.error('[save] IDB bitmap write failed:', err));
       }
@@ -743,16 +731,32 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openLibrary = useCallback((id: string, { skipRowLoad = false }: { skipRowLoad?: boolean } = {}) => {
+  const openLibrary = useCallback(async (id: string, { skipRowLoad = false }: { skipRowLoad?: boolean } = {}) => {
+    const seq = ++openSeqRef.current;
     flushPendingSave(); // persist the current library before switching
+    let savedRows: RowData[] = [];
+    if (!skipRowLoad) {
+      try {
+        savedRows = await libraryService.loadLibraryRows(id);
+      } catch (err) {
+        console.error('[openLibrary] could not read rows:', err);
+        addLog('error', t('messages.libraryRowsUnreadable'));
+        window.alert(t('messages.libraryRowsUnreadable'));
+        return;
+      }
+      if (seq !== openSeqRef.current) return; // another library was opened meanwhile
+      flushPendingSave(); // an edit made while reading
+    }
+    // SVG ids of the library being left must not drive deletions in this one.
+    svgRowIdsRef.current = new Set();
+    setSearchValue(''); // a leftover search would hide every row of the new library
     localStorage.setItem(libraryService.ACTIVE_LIBRARY_KEY, id);
 
     if (!skipRowLoad) {
-      // Load rows + config synchronously, in the same call as setActiveLibraryId.
+      // Set rows + config in the same synchronous stretch as setActiveLibraryId.
       // React 18 auto-batches all setState calls in the same synchronous function,
       // so the save effect fires exactly once — with the correct rows already in
       // state — preventing it from overwriting the library with empty rows.
-      const savedRows = libraryService.getLibraryRows(id);
       const savedConfig = libraryService.getLibraryConfig(id);
       setRows(savedRows.map(sanitizeRow));
       // Merge over the baseline, NOT over prev — otherwise fields the library
@@ -765,9 +769,11 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       // flushPendingSave starts PNG compression (async) and the read completes
       // before the IDB transaction commits, returning an empty map.
       Promise.all([
-        pendingBitmapWriteRef.current.then(() => IndexedDBService.getAllBitmapsForLibrary(id)),
+        (pendingBitmapLibraryRef.current === id ? pendingBitmapWriteRef.current : Promise.resolve())
+          .then(() => IndexedDBService.getAllBitmapsForLibrary(id)),
         IndexedDBService.getAllSvgsForLibrary(id),
       ]).then(([bitmapsMap, svgsMap]) => {
+        if (seq !== openSeqRef.current) return;
         if (bitmapsMap.size > 0 || svgsMap.size > 0) {
           setRows(prev => libraryService.mergeLibraryMedia(prev, bitmapsMap, svgsMap));
         }
@@ -784,6 +790,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       }).catch(err => {
         // IDB colgado o bloqueado: intentar igualmente la recuperación desde
         // la plantilla para que los bitmaps aparezcan en pantalla.
+        if (seq !== openSeqRef.current) return;
         console.error('[openLibrary] IDB load failed:', err);
         void recoverTemplateBitmaps(id, savedRows);
       });
@@ -796,6 +803,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
   }, []);
 
   const closeLibrary = useCallback(() => {
+    openSeqRef.current++;
     flushPendingSave(); // persist the current library before closing
     localStorage.removeItem(libraryService.ACTIVE_LIBRARY_KEY);
     // Clear the SVG-row tracker so the save effect for the next library
@@ -929,6 +937,42 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       }));
     }
   }, [openLibrary, t]);
+
+  // pictos.net/?lib=<catalogue URL>: "Abrir en Pictos" in librerias.pictos.net.
+  // Makes a local copy the first time; later visits reopen that copy with its edits.
+  useEffect(() => {
+    if (!isInitialized) return;
+    const address = new URL(window.location.href);
+    const requested = address.searchParams.get('lib');
+    if (requested === null) return;
+    address.searchParams.delete('lib'); // a reload must not ask again
+    window.history.replaceState(null, '', address);
+
+    const open = async () => {
+      const url = libraryService.publishedLibraryUrl(requested);
+      const existing = url && libraryService.getLibraryIndex().find(l => l.sourceUrl === url);
+      if (existing) { await openLibrary(existing.id); return; }
+      setLoadingLibraryName(t('home.publishedLibrary'));
+      setIsLoadingLibrary(true);
+      try {
+        if (!url) throw new Error(t('messages.invalidFormat'));
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(response.status === 404 ? t('messages.publishedLibraryGone') : `HTTP ${response.status}`);
+        const lib = await libraryService.importLibraryJson(await response.text());
+        libraryService.updateLibraryMeta(lib.id, { sourceUrl: url });
+        setLibraryIndex(libraryService.getLibraryIndex());
+        await openLibrary(lib.id);
+      } catch (err) {
+        const message = t('messages.libraryImportFailed', { error: err instanceof Error ? err.message : String(err) });
+        addLog('error', message);
+        window.alert(message); // the visitor came for this library: the log alone would hide the failure
+      } finally {
+        setIsLoadingLibrary(false);
+        setLoadingLibraryName('');
+      }
+    };
+    void open();
+  }, [isInitialized]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Library copies read media from IndexedDB, so they wait for any bitmap
   // write still in flight from the last save of the library just closed.
@@ -1087,7 +1131,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
    *  retired/unknown models dropped (phase follows the default), legacy fields
    *  and styles converted. Templates also drop their pinned models. */
   const migrateConfig = (raw: Partial<GlobalConfig>, pins: 'keep' | 'drop' = 'keep'): Partial<GlobalConfig> => {
-    const { config: migrated, changes } = migrateLibraryConfig(raw, { pins, baseStyleDefs: INITIAL_STYLES });
+    const { config: migrated, changes } = migrateLibraryConfig(raw, { pins });
     if (changes.length) addLog('info', t('messages.configMigrated', { changes: changes.join('; ') }));
     return migrated;
   };
@@ -1325,6 +1369,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     const executeLoad = async () => {
       setIsLoadingLibrary(true);
       setLoadingLibraryName(displayName);
+      let createdId: string | null = null;
       try {
         addLog('info', t('messages.loadingLibrary', { name: displayName }));
         const response = await fetch(`/libraries/${filename}`);
@@ -1336,6 +1381,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         addLog('success', t('messages.libraryLoaded', { count: typedRows?.length || 0 }));
 
         const newLib = libraryService.createLibrary(displayName);
+        createdId = newLib.id;
 
         // Save row metadata (no binary) to localStorage
         libraryService.saveLibraryRows(newLib.id, typedRows.map((r: RowData) => {
@@ -1405,8 +1451,16 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         setLibraryIndex(libraryService.getLibraryIndex());
         openLibrary(newLib.id, { skipRowLoad: true });
       } catch (error) {
-        const msg = error instanceof Error ? error.message : t('messages.unknownError');
+        // A half-written copy would show up as an empty library: take it back.
+        if (createdId) {
+          try { libraryService.deleteLibrary(createdId); } catch { /* storage already failing */ }
+          setLibraryIndex(libraryService.getLibraryIndex());
+        }
+        const storageFull = error instanceof DOMException && (error.name === 'QuotaExceededError' || error.code === 22);
+        const msg = storageFull ? t('messages.browserStorageFull')
+          : error instanceof Error ? error.message : t('messages.unknownError');
         addLog('error', t('messages.libraryLoadFailed', { error: msg }));
+        if (storageFull) window.alert(t('messages.libraryLoadFailed', { error: msg }));
         console.error('Library load error:', error);
       } finally {
         setIsLoadingLibrary(false);
@@ -1625,11 +1679,12 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     }
   }, [config]);
 
-  const regeneratePrompt = async (rowId: string): Promise<boolean> => {
+  /** Resolves to the new prompt, or null when none was accepted for the current elements. */
+  const regeneratePrompt = async (rowId: string): Promise<string | null> => {
     const row = rows.find(r => r.id === rowId);
     if (!row || !row.NLU || !row.elements) {
       addLog('error', t('messages.promptRequiresNluElements'));
-      return false;
+      return null;
     }
 
     stopFlags.current[rowId] = false;
@@ -1649,20 +1704,23 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       addLog('info', t('messages.promptRegenerating'));
       const spatialExecutions: PhaseExecution[] = [];
       const newPrompt = await Claude.generateSpatialPrompt(
-        nluObj as NLUData, ensureElementsArray(row.elements), config, addLog,
+        nluObj as NLUData, withGuessedConcepts(ensureElementsArray(row.elements)), config, addLog,
         execution => { spatialExecutions.push(execution); },
       );
 
       if (stopFlags.current[rowId]) {
         addLog('info', t('messages.promptRegenerationStopped'));
-        updateRowById(rowId, { visualStatus: 'completed' });
-        return false;
+        updateRowById(rowId, { visualStatus: row.visualStatus });
+        return null;
       }
+      // Elements edited while the model was answering: the new prompt is already stale.
+      const promptStale = rowsForSvgRef.current.find(r => r.id === rowId)?.elements !== row.elements;
 
       const duration = (Date.now() - startTime) / 1000;
       updateRowById(rowId, {
         prompt: newPrompt,
-        visualStatus: 'completed',
+        promptStale,
+        visualStatus: promptStale ? 'outdated' : 'completed',
         visualDuration: duration,
         bitmapStatus: 'outdated',
         structuredSvgStatus: row.structuredSvg || ['completed', 'error', 'review'].includes(row.structuredSvgStatus ?? '')
@@ -1671,13 +1729,35 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       });
       recordPhaseRegen(rowId, 'prompt', beforePrompt, newPrompt);
       addLog('success', t('messages.promptRegenerated', { duration: duration.toFixed(1), preview: newPrompt.substring(0, 50) }));
-      return true;
+      return promptStale ? null : newPrompt;
     } catch (error) {
       const msg = error instanceof Error ? formatProviderError(error) : t('messages.unknownError');
       addLog('error', t('messages.promptRegenerationFailed', { error: msg }));
       updateRowById(rowId, { visualStatus: 'error' });
-      return false;
+      return null;
     }
+  };
+
+  /** Step buttons enter here: producing with a stale spatial prompt is the person's call. */
+  const requestStep = (rowId: string, step: 'nlu' | 'visual' | 'produce' | 'structure') => {
+    const row = rows.find(r => r.id === rowId);
+    if (step !== 'produce' || !row?.promptStale || !row.prompt || !row.NLU) return processStep(rowId, step);
+    setConfirmDialog({
+      isOpen: true,
+      title: t('stalePrompt.title'),
+      message: t('stalePrompt.message'),
+      confirmLabel: t('stalePrompt.regenerate'),
+      onConfirm: async () => {
+        closeConfirmDialog();
+        const prompt = await regeneratePrompt(rowId);
+        // `rows` in this closure predates the new prompt, so it travels explicitly.
+        if (prompt) await processStep(rowId, 'produce', { prompt, promptStale: false });
+      },
+      alternative: {
+        label: t('stalePrompt.produceAnyway'),
+        onSelect: () => { closeConfirmDialog(); void processStep(rowId, 'produce'); },
+      },
+    });
   };
 
   // ── Batch generation (specs/batch-generation.allium, fase B3) ────────────
@@ -1729,6 +1809,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     if (Array.isArray(result.elements) && result.prompt) {
       update.elements = result.elements;
       update.prompt = result.prompt;
+      update.promptStale = false;
       update.visualStatus = 'completed';
     }
 
@@ -1769,6 +1850,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     if (result.svg || result.bitmap) {
       update.generationModel = jobModel;
       update.generationQuality = result.generationQuality;
+      update.imageRequest = result.imageRequest;
       update.nluStatus = 'completed';
       update.visualStatus = 'completed';
       update.bitmapStatus = 'completed';
@@ -1831,6 +1913,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         structuredSvg: undefined,
         structuredSvgStatus: 'idle',
         generationModel: job.model as GenerationModel,
+        imageRequest: undefined, // the Vertex batch does not return what it sent
         bitmapStatus: 'completed',
         status: 'completed',
       });
@@ -1980,6 +2063,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
             bitmapDiscarded: isVector ? undefined : false,
             generationModel: p3Result.generationModel,
             generationQuality: p3Result.generationQuality,
+            imageRequest: p3Result.imageRequest,
             rawSvgDiscarded: isVector ? false : undefined,
             structuredSvg: undefined,
             structuredSvgStatus: isVector ? 'outdated' : 'idle',
@@ -2014,7 +2098,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     return false;
   };
 
-  const processStep = async (rowId: string, step: 'nlu' | 'visual' | 'produce' | 'structure'): Promise<boolean> => {
+  const processStep = async (rowId: string, step: 'nlu' | 'visual' | 'produce' | 'structure', fresh?: Pick<RowData, 'prompt' | 'promptStale'>): Promise<boolean> => {
     // Pre-flight: garantizar sesión antes de tocar estado de UI.
     try {
       await ensureAuth();
@@ -2022,8 +2106,9 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       return false;
     }
 
-    const row = rows.find(r => r.id === rowId);
-    if (!row) return false;
+    const found = rows.find(r => r.id === rowId);
+    if (!found) return false;
+    const row: RowData = { ...found, ...fresh };
 
     const phase = ({ nlu: 1, visual: 2, produce: 3, structure: 5 } as const)[step];
     if (refuseUnavailableModels(rowId, [phase])) return false;
@@ -2108,7 +2193,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         [startedAtKey]: undefined,
         ...(phaseExecutions.length ? { phaseExecutions } : {}),
         ...(step === 'nlu' ? { NLU: result, visualStatus: 'outdated', bitmapStatus: 'outdated', structuredSvgStatus: 'outdated' } : {}),
-        ...(step === 'visual' ? { elements: result.elements, prompt: result.prompt, bitmapStatus: 'outdated', structuredSvgStatus: 'outdated' } : {}),
+        ...(step === 'visual' ? { elements: result.elements, prompt: result.prompt, promptStale: false, bitmapStatus: 'outdated', structuredSvgStatus: 'outdated' } : {}),
         ...(step === 'produce' ? (() => {
           const p3 = result as Phase3Result;
           const isVector = !!p3.svg;
@@ -2118,6 +2203,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
             bitmapDiscarded: isVector ? undefined : false,
             generationModel: p3.generationModel,
             generationQuality: p3.generationQuality,
+            imageRequest: p3.imageRequest,
             rawSvgDiscarded: isVector ? false : row.rawSvgDiscarded,
             structuredSvg: undefined,
             structuredSvgDiscarded: false,
@@ -2247,7 +2333,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
           updateRowById(rowId, { visualStatus: 'idle', visualStartedAt: undefined, status: 'idle' });
           return;
         }
-        updateRowById(rowId, { elements: visualResult.elements, prompt: visualResult.prompt, phaseExecutions: compositionExecutions });
+        updateRowById(rowId, { elements: visualResult.elements, prompt: visualResult.prompt, promptStale: false, phaseExecutions: compositionExecutions });
         finalUpdates.elements = visualResult.elements;
         finalUpdates.prompt = visualResult.prompt;
         finalUpdates.visualStatus = 'completed';
@@ -2267,6 +2353,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         NLU: nluResult,
         elements: visualResult.elements,
         prompt: visualResult.prompt,
+        promptStale: retryPhase3Only && row.promptStale,
         nluStatus: 'completed',
         visualStatus: 'completed',
       };
@@ -2282,6 +2369,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       finalUpdates.bitmapDiscarded = p3IsVector ? undefined : false;
       finalUpdates.generationModel = p3Result.generationModel;
       finalUpdates.generationQuality = p3Result.generationQuality;
+      finalUpdates.imageRequest = p3Result.imageRequest;
       finalUpdates.rawSvgDiscarded = p3IsVector ? false : undefined;
       finalUpdates.structuredSvg = undefined;
       finalUpdates.structuredSvgStatus = p3IsVector ? 'outdated' : 'idle';
@@ -2554,6 +2642,15 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     // Stay in sequences view — the step updates in-place when the cascade completes
   }, []);
 
+  /** New library row from a board cell: the cascade starts at once and the
+   *  cell shows the pictogram when it lands. Stays in the board view. */
+  const handleGenerateForBoard = useCallback((utterance: string): string => {
+    const rowId = `R_MANUAL_${Date.now()}`;
+    autoCascadeRef.current = rowId;
+    setRows(prev => [{ id: rowId, UTTERANCE: utterance, status: 'idle', nluStatus: 'idle', visualStatus: 'idle', bitmapStatus: 'idle' }, ...prev]);
+    return rowId;
+  }, []);
+
   /** Creates a blank RowData and returns a Step already linked to it.
    *  Called by SequenceEditor when the user clicks "Añadir paso". */
   const handleAddSequenceStep = useCallback((utterance: string): Step => {
@@ -2675,7 +2772,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   );
                   targetId = sorted[0].id;
                 } else {
-                  const lib = libraryService.createLibrary('Mi librería');
+                  const lib = libraryService.createLibrary(t('libraryNames.mine'));
                   setLibraryIndex(libraryService.getLibraryIndex());
                   targetId = lib.id;
                 }
@@ -2936,6 +3033,10 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   />
                 </div>
               </div>
+            </div>
+
+            {/* ── Col 2: Contexto de uso (1/3) y estilo visual (2/3) ── */}
+            <div className="flex flex-col gap-4">
 
               {/* field-domain-context */}
               <div id="field-domain-context" className="flex flex-col flex-1">
@@ -2947,16 +3048,12 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   value={config.domainContext || ''}
                   onChange={e => setConfig({ ...config, domainContext: e.target.value })}
                   placeholder={t('config.domainContextPlaceholder')}
-                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors flex-1 min-h-[5rem] resize-none"
+                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors flex-1 min-h-[4rem] resize-none"
                 />
               </div>
-            </div>
-
-            {/* ── Col 2: Estilo visual ── */}
-            <div className="flex flex-col gap-4">
 
               {/* field-visual-style */}
-              <div id="field-visual-style" className="flex-1 flex flex-col">
+              <div id="field-visual-style" className="flex flex-col flex-[2]">
                 <FieldLabel
                   label={t('config.visualStylePrompt')}
                   tooltip={t('config.visualStylePromptTooltip')}
@@ -2964,7 +3061,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                 <textarea
                   value={config.visualStylePrompt}
                   onChange={e => setConfig({ ...config, visualStylePrompt: e.target.value })}
-                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors flex-1 min-h-[10rem] resize-none"
+                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors flex-1 min-h-[8rem] resize-none"
                 />
               </div>
             </div>
@@ -3287,15 +3384,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   </div>
                 </div>
 
-                {/* ── Editor de estilos ── */}
-                <div id="field-style-editor">
-                  <button
-                    onClick={() => setShowStyleEditor(true)}
-                    className="w-full text-xs font-bold uppercase text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 p-2.5 rounded transition-colors flex items-center justify-center gap-2"
-                  >
-                    <Palette size={14} aria-hidden="true" /> {t('config.openEditor')}
-                  </button>
-                </div>
 
               </div>
             )}
@@ -3489,7 +3577,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                     isOpen={openRowId === row.id}
                     setIsOpen={v => { handleOpenRowChange(v ? row.id : null); if (v) setShowConfig(false); }}
                     onUpdate={u => updateRowById(row.id, u)}
-                    onProcess={s => processStep(row.id, s)}
+                    onProcess={s => requestStep(row.id, s)}
                     onRegeneratePrompt={() => regeneratePrompt(row.id)}
                     onStop={() => handleStopProcess(row.id)}
                     onCascade={() => processCascade(row.id)}
@@ -3550,6 +3638,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
               onSave={board => setBoards(prev => prev.map(b => b.id === board.id ? board : b))}
               onBack={() => setActiveBoardId(null)}
               onUpdateRowAudio={(rowId, audio) => updateRowById(rowId, { audio })}
+              onGeneratePictogram={handleGenerateForBoard}
             />
           ) : (
             <BoardList
@@ -3629,7 +3718,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
               return (
                 <RowComponent
                   key={row.id} row={row} isOpen={openRowId === row.id} setIsOpen={v => { handleOpenRowChange(v ? row.id : null); if (v) setShowConfig(false); }}
-                  onUpdate={u => updateRowById(row.id, u)} onProcess={s => processStep(row.id, s)}
+                  onUpdate={u => updateRowById(row.id, u)} onProcess={s => requestStep(row.id, s)}
                   onRegeneratePrompt={() => regeneratePrompt(row.id)}
                   onStop={() => handleStopProcess(row.id)}
                   onCascade={() => processCascade(row.id)}
@@ -3790,7 +3879,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
           onModeChange={(step) => setFocusMode({ step, rowId: focusMode.rowId })}
           onRecordElementOp={(op, before, after) => recordElementOp(focusMode!.rowId, op, before, after)}
           onSettleField={() => settleRowEdits(focusMode!.rowId)}
-          onProcess={(step) => processStep(focusMode!.rowId, step)}
+          onProcess={(step) => requestStep(focusMode!.rowId, step)}
           onStop={() => handleStopProcess(focusMode!.rowId)}
           onOpenVectorizer={() => setVectorizerState({ isOpen: true, rowId: focusMode!.rowId })}
           onDiscardSvg={(phase, previousSvg) => {
@@ -3854,14 +3943,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         />
       )}
 
-      {showStyleEditor && (
-        <StyleEditor
-          config={config}
-          onUpdateConfig={setConfig}
-          onClose={() => setShowStyleEditor(false)}
-          classesInUse={classesInUse}
-        />
-      )}
 
       {/* SVG Editor Modal */}
       {svgEditorState.isOpen && svgEditorState.svg && svgEditorState.rowId !== null && (
@@ -3876,11 +3957,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
           initialSvg={svgEditorState.svg}
           utterance={rows.find(r => r.id === svgEditorState.rowId)?.UTTERANCE || ''}
           onSave={handleSVGEditorSave}
-          styleDefs={config.svgStyleDefs ?? []}
           svgSource={svgEditorState.svgSource}
-          config={config}
-          onUpdateConfig={setConfig}
-          classesInUse={classesInUse}
         />
       )}
 
@@ -3941,20 +4018,28 @@ const App: React.FC<AppProps> = ({ authUser }) => {
             <div className="p-6">
               <p className="text-slate-600 leading-relaxed">{confirmDialog.message}</p>
             </div>
-            <div className="p-6 border-t border-slate-200 flex justify-end gap-3">
+            <div className="p-6 border-t border-slate-200 flex flex-wrap justify-end gap-3">
               <button
                 onClick={closeConfirmDialog}
                 className="px-6 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all rounded-md"
               >
                 {t('actions.cancel')}
               </button>
+              {confirmDialog.alternative && (
+                <button
+                  onClick={confirmDialog.alternative.onSelect}
+                  className="px-6 py-2.5 text-sm font-medium text-violet-950 border border-violet-300 hover:bg-violet-50 transition-all rounded-md"
+                >
+                  {confirmDialog.alternative.label}
+                </button>
+              )}
               <button
                 onClick={() => {
                   confirmDialog.onConfirm();
                 }}
                 className="px-6 py-2.5 text-sm font-medium text-white bg-violet-950 hover:bg-black transition-all rounded-md shadow-lg"
               >
-                {t('actions.confirm')}
+                {confirmDialog.confirmLabel ?? t('actions.confirm')}
               </button>
             </div>
           </div>
@@ -4115,7 +4200,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
             <div className="w-12 h-12 border-4 border-violet-200 border-t-violet-950 rounded-full animate-spin"></div>
             <div className="text-center">
               <p className="text-lg font-bold text-slate-900">{t('messages.loadingLibrary', { name: loadingLibraryName })}</p>
-              <p className="text-sm text-slate-500 mt-1">{lang === 'es-419' ? 'Por favor espere...' : 'Please wait...'}</p>
+              <p className="text-sm text-slate-500 mt-1">{t('messages.pleaseWait')}</p>
             </div>
           </div>
         </div>
@@ -4201,7 +4286,6 @@ const RowComponent: React.FC<{
   dragHandle?: React.ReactNode;
 }> = ({ row, isOpen, setIsOpen, onUpdate, onProcess, onRegeneratePrompt, onStop, onCascade, onDelete, onFocus, onLog, config, onConfigChange, onOpenEditor, onOpenVectorizer, onSettleField, onRecordElementOp, onUpdateInterventionLog, onDiscardSvg, onBuildRowClipboard, phase5Model, stepNumber, dragHandle }) => {
   const { t } = useTranslation();
-  const [elementsManuallyEdited, setElementsManuallyEdited] = React.useState(false);
   const [promptManuallyEdited, setPromptManuallyEdited] = React.useState(false);
   const [isPromptEditing, setIsPromptEditing] = React.useState(false);
   const [confirmingBitmapDelete, setConfirmingBitmapDelete] = React.useState(false);
@@ -4287,7 +4371,6 @@ const RowComponent: React.FC<{
               status={row.visualStatus}
               onRegen={() => {
                 onProcess('visual');
-                setElementsManuallyEdited(false);
                 setPromptManuallyEdited(false);
               }}
               onStop={onStop}
@@ -4300,10 +4383,9 @@ const RowComponent: React.FC<{
                   <div id="hierarchical-elements">
                     <label className="text-xs font-medium uppercase text-slate-500 block mb-2 tracking-widest">{t('editor.hierarchicalElements')}</label>
                     <ElementsEditor elements={row.elements || []} onUpdate={val => {
-                      onUpdate({ elements: val, bitmapStatus: 'outdated', visualStatus: 'outdated' });
-                      setElementsManuallyEdited(true);
+                      onUpdate({ elements: val, promptStale: true, bitmapStatus: 'outdated', visualStatus: 'outdated' });
                     }} onRecordOp={(op, before, after) => onRecordElementOp?.(op, before, after)} />
-                    {elementsManuallyEdited && row.NLU && row.elements && row.elements.length > 0 && (
+                    {row.promptStale && row.NLU && row.elements && row.elements.length > 0 && (
                       <div className="mt-3 flex justify-end animate-in fade-in slide-in-from-top-2 duration-300">
                       <button
                         onMouseDown={async (e) => {
@@ -4312,7 +4394,6 @@ const RowComponent: React.FC<{
                           setIsRegeneratingPrompt(true);
                           await onRegeneratePrompt();
                           setIsRegeneratingPrompt(false);
-                          setElementsManuallyEdited(false);
                           setPromptManuallyEdited(false);
                         }}
                         disabled={isRegeneratingPrompt}
@@ -4334,7 +4415,7 @@ const RowComponent: React.FC<{
                       </div>
                     )}
                   </div>
-                  <div id="spatial-prompt" className={`flex-1 mt-6 border-t pt-6 border-slate-200 flex flex-col gap-3 transition-colors ${elementsManuallyEdited ? 'bg-amber-50 rounded-lg px-3' : ''}`}>
+                  <div id="spatial-prompt" className={`flex-1 mt-6 border-t pt-6 border-slate-200 flex flex-col gap-3 transition-colors ${row.promptStale ? 'bg-amber-50 rounded-lg px-3' : ''}`}>
                     <label className="text-xs font-medium uppercase text-slate-500 block tracking-widest">{t('editor.spatialLogic')}</label>
                     {isPromptEditing ? (
                       <AutoGrowTextarea
@@ -4448,6 +4529,16 @@ const RowComponent: React.FC<{
                   <div id="svg-preview" className="border border-slate-200 flex items-center justify-center min-h-[250px]">
                     <div className="text-xs text-slate-500 uppercase font-medium">{t('editor.noSvgRender')}</div>
                   </div>
+                )}
+
+                {/* Evidence of what the image model received, not of what it obeyed. */}
+                {row.imageRequest && (
+                  <details className="text-xs text-slate-600 border-t border-slate-200 pt-3">
+                    <summary className="cursor-pointer font-medium">{t('stalePrompt.sent')}</summary>
+                    <p className="mt-2 text-slate-500">{row.generationModel} · {new Date(row.imageRequest.createdAt).toLocaleString()}</p>
+                    {row.imageRequest.promptStale && <p className="mt-2 p-2 bg-amber-50 text-amber-800 rounded">{t('stalePrompt.sentStale')}</p>}
+                    <pre className="mt-2 p-3 max-h-64 overflow-auto whitespace-pre-wrap break-words bg-slate-50 border border-slate-200 rounded">{[row.imageRequest.prompt, row.imageRequest.instructions, row.imageRequest.colors?.join(' ')].filter(Boolean).join('\n\n')}</pre>
+                  </details>
                 )}
 
               </div>
@@ -5291,7 +5382,6 @@ const FocusViewModal: React.FC<{
   const { dialogProps: focusDialogProps } = useDialogA11y({ isOpen: true, onClose, label: `${row.UTTERANCE} — ${mode}` });
   const [copyStatus, setCopyStatus] = useState(t('actions.copy'));
   const [isPromptEditing, setIsPromptEditing] = useState(false);
-  const [elementsManuallyEdited, setElementsManuallyEdited] = useState(false);
   const [isRegeneratingPrompt, setIsRegeneratingPrompt] = useState(false);
 
   const isVectorRow = row.generationModel
@@ -5354,10 +5444,9 @@ const FocusViewModal: React.FC<{
           <div className="flex flex-col">
             <label className="text-xs font-medium uppercase text-slate-500 block mb-2 tracking-widest">{t('editor.hierarchicalElements')}</label>
             <ElementsEditor elements={row.elements || []} onUpdate={val => {
-              onUpdate({ elements: val, bitmapStatus: 'outdated', visualStatus: 'outdated' });
-              setElementsManuallyEdited(true);
+              onUpdate({ elements: val, promptStale: true, bitmapStatus: 'outdated', visualStatus: 'outdated' });
             }} onRecordOp={(op, before, after) => onRecordElementOp?.(op, before, after)} />
-            {elementsManuallyEdited && row.NLU && row.elements && row.elements.length > 0 && (
+            {row.promptStale && row.NLU && row.elements && row.elements.length > 0 && (
               <div className="mt-3 flex justify-end animate-in fade-in slide-in-from-top-2 duration-300">
               <button
                 onMouseDown={async (e) => {
@@ -5366,7 +5455,6 @@ const FocusViewModal: React.FC<{
                   setIsRegeneratingPrompt(true);
                   await onRegeneratePrompt();
                   setIsRegeneratingPrompt(false);
-                  setElementsManuallyEdited(false);
                 }}
                 disabled={isRegeneratingPrompt}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-violet-700 border border-violet-200 hover:bg-violet-50 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -5387,7 +5475,7 @@ const FocusViewModal: React.FC<{
               </div>
             )}
           </div>
-          <div className={`flex flex-col lg:border-l lg:pl-6 border-slate-200 transition-colors ${elementsManuallyEdited ? 'bg-amber-50 rounded-lg p-4 lg:border-l-amber-200' : ''}`}>
+          <div className={`flex flex-col lg:border-l lg:pl-6 border-slate-200 transition-colors ${row.promptStale ? 'bg-amber-50 rounded-lg p-4 lg:border-l-amber-200' : ''}`}>
             <label className="text-xs font-medium uppercase text-slate-500 block mb-3 tracking-widest">{t('editor.spatialLogic')}</label>
             {isPromptEditing ? (
               <textarea
@@ -5445,7 +5533,7 @@ const FocusViewModal: React.FC<{
                 <button
                   type="button"
                   onClick={() => onModeChange('format')}
-                  className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white px-8 py-3 font-bold uppercase text-xs tracking-widest transition-all shadow-lg hover:shadow-xl"
+                  className={BTN_PRIMARY}
                 >
                   <Layers size={15} aria-hidden="true" /> {t('svg.structure')}
                 </button>

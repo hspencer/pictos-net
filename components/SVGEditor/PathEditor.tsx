@@ -1,6 +1,16 @@
 /**
- * PathEditor — renders draggable node handles in the SVG canvas for path editing.
+ * PathEditor — node editing overlay for one path, polygon, polyline or line.
  * Sits inside the viewport transform div, parallel to BoundingBox.
+ *
+ * Follows the usual vector-editor conventions:
+ * - click an anchor selects it, Shift+click toggles, drag on empty space marquees
+ *   (Shift adds); dragging moves every selected anchor with its handles
+ * - click a segment selects its two anchors; double-click it inserts an anchor there
+ * - double-click an anchor toggles smooth/corner
+ * - smooth handles move in mirror; Alt breaks the symmetry; Shift snaps to 45°
+ * - Delete/Backspace deletes, arrows nudge (Shift ×10), Cmd/Ctrl+A selects all,
+ *   Escape clears the selection (a second Escape leaves), Enter leaves
+ * Pure geometry lives in utils/nodeOps.ts.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,633 +23,430 @@ import {
     serializeNodesToPath,
     serializeNodesToPolygon,
     serializeNodesToLine,
-    insertNodeAtSegment,
-    deleteNode,
     type ParsedNode,
     type Point,
 } from '../../utils/pathParser';
+import { deleteNodes, dragHandle, insertNode, moveNodes, nearestT } from '../../utils/nodeOps';
 
 interface PathEditorProps {
     svgElement: SVGSVGElement;
     elementId: string;
 }
 
-// ── Node rendering constants ─────────────────────────────────────────────────
+// Screen-pixel sizes (converted to viewBox units at render time)
+const ANCHOR_SIZE = 9;
+const HANDLE_SIZE = 7;
+const HIT_SIZE = 18;
+const DRAG_THRESHOLD = 3;
 
-const ANCHOR_SIZE = 14;
-const SMOOTH_SIZE = 12;
-const HANDLE_SIZE = 9;
+const ANCHOR_FILL = '#ffffff';
+const ANCHOR_STROKE = '#4f46e5';           // indigo-600
+const SELECTED_FILL = '#4f46e5';
+const SELECTED_STROKE = '#ffffff';
+const HANDLE_FILL = '#ffffff';
+const HANDLE_STROKE = '#6366f1';           // indigo-500
+const OUTLINE = '#6366f1';
+const HOVER_OUTLINE = '#f59e0b';           // amber-500
+const DELETE_RING = '#ef4444';
 
-const ANCHOR_COLOR = '#ffffff';           // white — visible on any shape color
-const ANCHOR_STROKE = '#4f46e5';          // indigo-600
-const ANCHOR_SELECTED_FILL = '#fbbf24';   // amber-400
-const ANCHOR_SELECTED_STROKE = '#d97706'; // amber-600
-const HANDLE_COLOR = '#e2e8f0';           // slate-200
-const HANDLE_STROKE = '#64748b';          // slate-500
-const HANDLE_LINE_COLOR = '#6366f1';      // indigo-400
-const DELETE_RING_COLOR = '#ef4444';      // red-500
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-function getElementData(svgDocument: string, elementId: string): { tag: string; d?: string; points?: string; x1?: number; y1?: number; x2?: number; y2?: number } | null {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(svgDocument, 'image/svg+xml');
-    const el = doc.getElementById(elementId);
-    if (!el) return null;
+function readNodes(svgDocument: string, elementId: string): ParsedNode[] {
+    const el = new DOMParser().parseFromString(svgDocument, 'image/svg+xml').getElementById(elementId);
+    if (!el) return [];
     const tag = el.tagName.toLowerCase();
-    return {
-        tag,
-        d: el.getAttribute('d') ?? undefined,
-        points: el.getAttribute('points') ?? undefined,
-        x1: parseFloat(el.getAttribute('x1') || '0'),
-        y1: parseFloat(el.getAttribute('y1') || '0'),
-        x2: parseFloat(el.getAttribute('x2') || '0'),
-        y2: parseFloat(el.getAttribute('y2') || '0'),
-    };
+    if (tag === 'path') return parsePathToNodes(el.getAttribute('d') ?? '');
+    if (tag === 'polygon' || tag === 'polyline') return parsePolygonToNodes(el.getAttribute('points') ?? '');
+    if (tag === 'line') {
+        const n = (a: string) => parseFloat(el.getAttribute(a) || '0');
+        return parseLineToNodes(n('x1'), n('y1'), n('x2'), n('y2'));
+    }
+    return [];
 }
+
+/** Snaps a vector to the nearest multiple of 45°, keeping its length. */
+function snap45(v: Point): Point {
+    const l = Math.hypot(v.x, v.y);
+    const a = Math.round(Math.atan2(v.y, v.x) / (Math.PI / 4)) * (Math.PI / 4);
+    return { x: Math.cos(a) * l, y: Math.sin(a) * l };
+}
+
+const isTyping = (t: EventTarget | null) => t instanceof HTMLElement
+    && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+
+type Drag =
+    | { type: 'anchors'; base: ParsedNode[]; start: Point; client: Point; clicked: number; collapseOnClick: boolean; moved: boolean }
+    | { type: 'handle'; base: ParsedNode[]; start: Point; client: Point; node: number; which: 'cp1' | 'cp2'; origin: Point; anchor: Point; smooth: boolean; moved: boolean };
 
 export default function PathEditor({ svgElement, elementId }: PathEditorProps) {
     const { t } = useTranslation();
-    const svgDocument = useSVGEditorStore(state => state.svgDocument);
-    const updatePathData = useSVGEditorStore(state => state.updatePathData);
-    const selectedNodeIndex = useSVGEditorStore(state => state.selectedNodeIndex);
-    const setSelectedNodeIndex = useSVGEditorStore(state => state.setSelectedNodeIndex);
-    const pathEditMode = useSVGEditorStore(state => state.pathEditMode);
-    const pathEditTool = useSVGEditorStore(state => state.pathEditTool);
-    const zoom = useSVGEditorStore(state => state.viewport.zoom);
+    const svgDocument = useSVGEditorStore(s => s.svgDocument);
+    const updatePathData = useSVGEditorStore(s => s.updatePathData);
+    const selectedNodeIndices = useSVGEditorStore(s => s.selectedNodeIndices);
+    const setSelectedNodes = useSVGEditorStore(s => s.setSelectedNodes);
+    const toggleNodeSmooth = useSVGEditorStore(s => s.toggleNodeSmooth);
+    const exitPathEditMode = useSVGEditorStore(s => s.exitPathEditMode);
+    const pathEditMode = useSVGEditorStore(s => s.pathEditMode);
+    const pathEditTool = useSVGEditorStore(s => s.pathEditTool);
+    const zoom = useSVGEditorStore(s => s.viewport.zoom);
 
     const [nodes, setNodes] = useState<ParsedNode[]>([]);
-    const [selectedNodeIndices, setSelectedNodeIndices] = useState<Set<number>>(new Set());
-    const [hoverNodeIndex, setHoverNodeIndex] = useState<number | null>(null);
-    const [dragState, setDragState] = useState<{
-        type: 'anchor' | 'cp1' | 'cp2';
-        nodeIndex: number;
-        startMouse: Point;
-        startPoint: Point;
-        startCp1?: Point;
-        startCp2?: Point;
-    } | null>(null);
-    const [marquee, setMarquee] = useState<{
-        startX: number; startY: number;
-        currentX: number; currentY: number;
-    } | null>(null);
-
+    const nodesRef = useRef<ParsedNode[]>([]);
+    const [hoverNode, setHoverNode] = useState<number | null>(null);
+    const [hoverSeg, setHoverSeg] = useState<number | null>(null);
+    const [drag, setDrag] = useState<Drag | null>(null);
+    const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; additive: boolean } | null>(null);
     const overlayRef = useRef<SVGSVGElement>(null);
 
-    // Parse nodes from the current SVG document
+    const selected = useMemo(() => new Set(selectedNodeIndices), [selectedNodeIndices]);
+    const isLine = pathEditMode?.elementType === 'line';
+
+    const show = useCallback((next: ParsedNode[]) => { nodesRef.current = next; setNodes(next); }, []);
+
+    // Re-read the element whenever the document changes (edits, undo, redo).
     useEffect(() => {
-        if (!svgDocument) { setNodes([]); return; }
-        const data = getElementData(svgDocument, elementId);
-        if (!data) { setNodes([]); return; }
+        const next = svgDocument ? readNodes(svgDocument, elementId) : [];
+        show(next);
+        const valid = selectedNodeIndices.filter(i => next[i] && next[i].command !== 'Z');
+        if (valid.length !== selectedNodeIndices.length) setSelectedNodes(valid);
+    }, [svgDocument, elementId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-        if (data.tag === 'path' && data.d) {
-            setNodes(parsePathToNodes(data.d));
-        } else if ((data.tag === 'polygon' || data.tag === 'polyline') && data.points) {
-            setNodes(parsePolygonToNodes(data.points));
-        } else if (data.tag === 'line') {
-            setNodes(parseLineToNodes(data.x1!, data.y1!, data.x2!, data.y2!));
-        } else {
-            setNodes([]);
-        }
-    }, [svgDocument, elementId]);
+    // ── Coordinates ──────────────────────────────────────────────────────────
 
-    // ── Coordinate transforms ────────────────────────────────────────────────
+    const element = () => svgElement.getElementById(elementId) as SVGGraphicsElement | null;
 
-    // Get the element's CTM (element-local → SVG viewport)
-    const getElementCTM = useCallback((): DOMMatrix | null => {
-        const el = svgElement.getElementById(elementId);
-        if (!el) return null;
-        return (el as SVGGraphicsElement).getCTM?.() ?? null;
-    }, [svgElement, elementId]);
+    /** Screen → element-local coordinates. */
+    const toLocal = useCallback((x: number, y: number): Point => {
+        const m = element()?.getScreenCTM?.() ?? svgElement.getScreenCTM();
+        if (!m) return { x, y };
+        const i = m.inverse();
+        return { x: i.a * x + i.c * y + i.e, y: i.b * x + i.d * y + i.f };
+    }, [svgElement, elementId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Compute CTM for SVG-local → screen coordinates
-    const getCTM = useCallback(() => {
-        const el = svgElement.getElementById(elementId);
-        if (!el) return svgElement.getScreenCTM();
-        return (el as SVGGraphicsElement).getScreenCTM?.() ?? svgElement.getScreenCTM();
-    }, [svgElement, elementId]);
+    /** Element-local → overlay (root viewBox) coordinates. */
+    const toOverlay = useCallback((p: Point): Point => {
+        const m = element()?.getCTM?.();
+        if (!m) return p;
+        return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+    }, [svgElement, elementId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Convert screen coords to SVG-local coords (element coordinate space)
-    const screenToSvg = useCallback((screenX: number, screenY: number): Point => {
-        const ctm = getCTM();
-        if (!ctm) return { x: screenX, y: screenY };
-        const inv = ctm.inverse();
-        return {
-            x: inv.a * screenX + inv.c * screenY + inv.e,
-            y: inv.b * screenX + inv.d * screenY + inv.f,
-        };
-    }, [getCTM]);
+    /** A step in root units → the same step in element-local units. */
+    const rootStepToLocal = useCallback((dx: number, dy: number): Point => {
+        const m = element()?.getCTM?.();
+        if (!m) return { x: dx, y: dy };
+        const det = m.a * m.d - m.b * m.c || 1;
+        return { x: (m.d * dx - m.c * dy) / det, y: (-m.b * dx + m.a * dy) / det };
+    }, [svgElement, elementId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Convert element-local coords to overlay coords (SVG viewBox space)
-    // The overlay SVG matches the root <svg> viewBox, so we need to transform
-    // from element-local coordinates to root SVG coordinates using the element's CTM.
-    const svgToOverlay = useCallback((pt: Point): Point => {
-        const ctm = getElementCTM();
-        if (!ctm) return pt;
-        return {
-            x: ctm.a * pt.x + ctm.c * pt.y + ctm.e,
-            y: ctm.b * pt.x + ctm.d * pt.y + ctm.f,
-        };
-    }, [getElementCTM]);
-
-    // Commit changed nodes back to the store
-    const commitNodes = useCallback((updatedNodes: ParsedNode[]) => {
-        if (!pathEditMode) return;
-        const tag = pathEditMode.elementType;
-        if (tag === 'path') {
-            updatePathData(elementId, serializeNodesToPath(updatedNodes));
-        } else if (tag === 'polygon' || tag === 'polyline') {
-            updatePathData(elementId, serializeNodesToPolygon(updatedNodes));
-        } else if (tag === 'line') {
-            updatePathData(elementId, serializeNodesToLine(updatedNodes));
-        }
+    const commit = useCallback((next: ParsedNode[]) => {
+        const type = pathEditMode?.elementType;
+        if (type === 'path') updatePathData(elementId, serializeNodesToPath(next));
+        else if (type === 'polygon' || type === 'polyline') updatePathData(elementId, serializeNodesToPolygon(next));
+        else if (type === 'line') updatePathData(elementId, serializeNodesToLine(next));
     }, [pathEditMode, elementId, updatePathData]);
 
-    // ── Tool-mode actions ─────────────────────────────────────────────────────
+    const removeNodes = useCallback((indices: number[]) => {
+        if (isLine || indices.length === 0) return;
+        commit(deleteNodes(nodesRef.current, indices));
+        setSelectedNodes([]);
+    }, [isLine, commit, setSelectedNodes]);
 
-    const handleDeleteNode = useCallback((nodeIndex: number) => {
-        setNodes(prev => {
-            const updated = deleteNode(prev, nodeIndex);
-            commitNodes(updated);
-            return updated;
-        });
-        setSelectedNodeIndex(null);
-        setSelectedNodeIndices(new Set());
-    }, [commitNodes, setSelectedNodeIndex]);
+    const insertAt = useCallback((segment: number, clientX: number, clientY: number) => {
+        if (isLine) return;
+        const current = nodesRef.current;
+        const { nodes: next, index } = insertNode(current, segment, nearestT(current, segment, toLocal(clientX, clientY)));
+        if (index < 0) return;
+        commit(next);
+        setSelectedNodes([index]);
+    }, [isLine, toLocal, commit, setSelectedNodes]);
 
-    const handleAddNodeOnSegment = useCallback((segmentIndex: number) => {
-        setNodes(prev => {
-            const updated = insertNodeAtSegment(prev, segmentIndex, 0.5);
-            commitNodes(updated);
-            return updated;
-        });
-    }, [commitNodes]);
-
-    // ── Drag handlers ────────────────────────────────────────────────────────
-
-    const handleMouseDown = useCallback((
-        e: React.MouseEvent,
-        nodeIndex: number,
-        type: 'anchor' | 'cp1' | 'cp2',
-    ) => {
-        e.stopPropagation();
-        e.preventDefault();
-
-        const node = nodes[nodeIndex];
-        if (!node) return;
-        if (node.kind === 'anchor-close') return; // Z not draggable
-
-        // Delete tool: click to delete node
-        if (pathEditTool === 'delete' && type === 'anchor') {
-            handleDeleteNode(nodeIndex);
-            return;
-        }
-
-        // Multi-select with shift
-        if (e.shiftKey && type === 'anchor') {
-            setSelectedNodeIndices(prev => {
-                const next = new Set(prev);
-                if (next.has(nodeIndex)) next.delete(nodeIndex);
-                else next.add(nodeIndex);
-                return next;
-            });
-            setSelectedNodeIndex(nodeIndex);
-            return;
-        }
-
-        setSelectedNodeIndex(nodeIndex);
-        if (!e.shiftKey) {
-            setSelectedNodeIndices(new Set([nodeIndex]));
-        }
-
-        // Only drag in select mode
-        if (pathEditTool !== 'select') return;
-
-        const startPoint = type === 'anchor' ? node.anchor
-            : type === 'cp1' ? (node.cp1 ?? node.anchor)
-            : (node.cp2 ?? node.anchor);
-
-        setDragState({
-            type,
-            nodeIndex,
-            startMouse: { x: e.clientX, y: e.clientY },
-            startPoint: { ...startPoint },
-            startCp1: node.cp1 ? { ...node.cp1 } : undefined,
-            startCp2: node.cp2 ? { ...node.cp2 } : undefined,
-        });
-    }, [nodes, setSelectedNodeIndex, pathEditTool, handleDeleteNode]);
+    // ── Keyboard ─────────────────────────────────────────────────────────────
 
     useEffect(() => {
-        if (!dragState) return;
-
-        const handleMouseMove = (e: MouseEvent) => {
-            const ctm = getCTM();
-            if (!ctm) return;
-
-            const startSvg = screenToSvg(dragState.startMouse.x, dragState.startMouse.y);
-            const currentSvg = screenToSvg(e.clientX, e.clientY);
-            const dx = currentSvg.x - startSvg.x;
-            const dy = currentSvg.y - startSvg.y;
-
-            setNodes(prev => {
-                const updated = [...prev];
-                const node = { ...updated[dragState.nodeIndex] };
-
-                if (dragState.type === 'anchor') {
-                    // Move only the anchor point
-                    node.anchor = {
-                        x: dragState.startPoint.x + dx,
-                        y: dragState.startPoint.y + dy,
-                    };
-                } else if (dragState.type === 'cp1' && node.cp1) {
-                    // Move only this control point
-                    node.cp1 = {
-                        x: dragState.startPoint.x + dx,
-                        y: dragState.startPoint.y + dy,
-                    };
-                } else if (dragState.type === 'cp2' && node.cp2) {
-                    // Move only this control point
-                    node.cp2 = {
-                        x: dragState.startPoint.x + dx,
-                        y: dragState.startPoint.y + dy,
-                    };
-                }
-
-                updated[dragState.nodeIndex] = node;
-                return updated;
-            });
+        const onKey = (e: KeyboardEvent) => {
+            if (isTyping(e.target) || drag) return;
+            const sel = useSVGEditorStore.getState().selectedNodeIndices;
+            const mod = e.metaKey || e.ctrlKey;
+            let handled = true;
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                removeNodes(sel);
+            } else if (e.key.startsWith('Arrow') && sel.length > 0 && !mod) {
+                const step = e.shiftKey ? 10 : 1;
+                const v = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+                if (!v) return;
+                commit(moveNodes(nodesRef.current, sel, rootStepToLocal(v[0], v[1])));
+            } else if (mod && e.key.toLowerCase() === 'a') {
+                setSelectedNodes(nodesRef.current.filter(n => n.command !== 'Z').map(n => n.index));
+            } else if (e.key === 'Escape' && sel.length > 0) {
+                setSelectedNodes([]);
+            } else if (e.key === 'Enter') {
+                exitPathEditMode();
+            } else {
+                handled = false;
+            }
+            if (handled) { e.preventDefault(); e.stopPropagation(); }
         };
+        // Capture on window runs before the canvas' document listener, so a
+        // handled key never also reaches the whole-object shortcuts.
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
+    }, [drag, removeNodes, commit, rootStepToLocal, setSelectedNodes, exitPathEditMode]);
 
-        const handleMouseUp = () => {
-            // Commit to store
-            setNodes(current => {
-                commitNodes(current);
-                return current;
-            });
-            setDragState(null);
-        };
+    // ── Pointer: anchors and handles ─────────────────────────────────────────
 
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-        return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [dragState, getCTM, screenToSvg, commitNodes]);
-
-    // ── Marquee selection ─────────────────────────────────────────────────────
-
-    const handleOverlayMouseDown = useCallback((e: React.MouseEvent) => {
-        if (e.target !== overlayRef.current) return;
-        if (pathEditTool !== 'select') return;
-
-        // Start marquee
-        const svg = overlayRef.current!;
-        const pt = svg.createSVGPoint();
-        pt.x = e.clientX;
-        pt.y = e.clientY;
-        const ctm = svg.getScreenCTM();
-        if (!ctm) return;
-        const svgPt = pt.matrixTransform(ctm.inverse());
-
-        setMarquee({
-            startX: svgPt.x, startY: svgPt.y,
-            currentX: svgPt.x, currentY: svgPt.y,
+    const onAnchorDown = (e: React.MouseEvent, i: number) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.button !== 0) return;
+        if (pathEditTool === 'delete') { removeNodes([i]); return; }
+        if (e.shiftKey) {
+            const next = new Set(selected);
+            if (next.has(i)) next.delete(i); else next.add(i);
+            setSelectedNodes([...next].sort((a, b) => a - b));
+            return;
+        }
+        const wasSelected = selected.has(i);
+        if (!wasSelected) setSelectedNodes([i]);
+        setDrag({
+            type: 'anchors', base: nodesRef.current, start: toLocal(e.clientX, e.clientY), client: { x: e.clientX, y: e.clientY },
+            clicked: i, collapseOnClick: wasSelected && selected.size > 1, moved: false,
         });
-    }, [pathEditTool]);
+    };
+
+    const onHandleDown = (e: React.MouseEvent, j: number, which: 'cp1' | 'cp2') => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.button !== 0) return;
+        const base = nodesRef.current;
+        const n = base[j];
+        const point = n[which];
+        if (!point) return;
+        const a = which === 'cp2' ? j : j - 1;
+        setDrag({
+            type: 'handle', base, start: toLocal(e.clientX, e.clientY), client: { x: e.clientX, y: e.clientY }, node: j, which,
+            origin: { ...point }, anchor: base[a].anchor, smooth: base[a].kind === 'anchor-smooth', moved: false,
+        });
+    };
+
+    useEffect(() => {
+        if (!drag) return;
+        let moved = drag.moved;
+        const onMove = (e: MouseEvent) => {
+            if (!moved && Math.hypot(e.clientX - drag.client.x, e.clientY - drag.client.y) < DRAG_THRESHOLD) return;
+            moved = true;
+            const p = toLocal(e.clientX, e.clientY);
+            let d = { x: p.x - drag.start.x, y: p.y - drag.start.y };
+            if (drag.type === 'anchors') {
+                if (e.shiftKey) d = snap45(d);
+                show(moveNodes(drag.base, useSVGEditorStore.getState().selectedNodeIndices, d));
+            } else {
+                let target = { x: drag.origin.x + d.x, y: drag.origin.y + d.y };
+                if (e.shiftKey) {
+                    const v = snap45({ x: target.x - drag.anchor.x, y: target.y - drag.anchor.y });
+                    target = { x: drag.anchor.x + v.x, y: drag.anchor.y + v.y };
+                }
+                show(dragHandle(drag.base, drag.node, drag.which, target, drag.smooth && !e.altKey));
+            }
+        };
+        const onUp = () => {
+            if (moved) commit(nodesRef.current);
+            else if (drag.type === 'anchors' && drag.collapseOnClick) setSelectedNodes([drag.clicked]);
+            setDrag(null);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+        return () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+        };
+    }, [drag, toLocal, show, commit, setSelectedNodes]);
+
+    // ── Pointer: segments ────────────────────────────────────────────────────
+
+    const onSegmentDown = (e: React.MouseEvent, j: number) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.button !== 0) return;
+        if (pathEditTool === 'add') { insertAt(j, e.clientX, e.clientY); return; }
+        if (e.detail >= 2) { insertAt(j, e.clientX, e.clientY); return; }
+        const ends = [j - 1, nodes[j].command === 'Z' ? subpathStart(nodes, j) : j];
+        const next = e.shiftKey ? new Set([...selected, ...ends]) : new Set(ends);
+        setSelectedNodes([...next].sort((a, b) => a - b));
+    };
+
+    // ── Pointer: marquee on empty space ──────────────────────────────────────
+
+    const overlayPoint = (e: { clientX: number; clientY: number }): Point | null => {
+        const svg = overlayRef.current;
+        const m = svg?.getScreenCTM();
+        if (!svg || !m) return null;
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX; pt.y = e.clientY;
+        const r = pt.matrixTransform(m.inverse());
+        return { x: r.x, y: r.y };
+    };
+
+    const onOverlayDown = (e: React.MouseEvent) => {
+        if (e.target !== overlayRef.current || e.button !== 0) return;
+        const p = overlayPoint(e);
+        if (p) setMarquee({ x0: p.x, y0: p.y, x1: p.x, y1: p.y, additive: e.shiftKey });
+    };
 
     useEffect(() => {
         if (!marquee) return;
-
-        const handleMove = (e: MouseEvent) => {
-            const svg = overlayRef.current;
-            if (!svg) return;
-            const pt = svg.createSVGPoint();
-            pt.x = e.clientX;
-            pt.y = e.clientY;
-            const ctm = svg.getScreenCTM();
-            if (!ctm) return;
-            const svgPt = pt.matrixTransform(ctm.inverse());
-            setMarquee(prev => prev ? { ...prev, currentX: svgPt.x, currentY: svgPt.y } : null);
+        const onMove = (e: MouseEvent) => {
+            const p = overlayPoint(e);
+            if (p) setMarquee(m => m && { ...m, x1: p.x, y1: p.y });
         };
-
-        const handleUp = () => {
-            if (marquee) {
-                const x1 = Math.min(marquee.startX, marquee.currentX);
-                const y1 = Math.min(marquee.startY, marquee.currentY);
-                const x2 = Math.max(marquee.startX, marquee.currentX);
-                const y2 = Math.max(marquee.startY, marquee.currentY);
-
-                const selected = new Set<number>();
-                nodes.forEach(node => {
-                    const o = svgToOverlay(node.anchor);
-                    if (o.x >= x1 && o.x <= x2 && o.y >= y1 && o.y <= y2) {
-                        selected.add(node.index);
-                    }
-                });
-                setSelectedNodeIndices(selected);
-                if (selected.size === 1) {
-                    setSelectedNodeIndex(selected.values().next().value!);
-                } else {
-                    setSelectedNodeIndex(null);
-                }
-            }
+        const onUp = () => {
+            const x0 = Math.min(marquee.x0, marquee.x1), x1 = Math.max(marquee.x0, marquee.x1);
+            const y0 = Math.min(marquee.y0, marquee.y1), y1 = Math.max(marquee.y0, marquee.y1);
+            const hit = nodesRef.current.filter(n => {
+                if (n.command === 'Z') return false;
+                const o = toOverlay(n.anchor);
+                return o.x >= x0 && o.x <= x1 && o.y >= y0 && o.y <= y1;
+            }).map(n => n.index);
+            const base = marquee.additive ? useSVGEditorStore.getState().selectedNodeIndices : [];
+            setSelectedNodes([...new Set([...base, ...hit])].sort((a, b) => a - b));
             setMarquee(null);
         };
-
-        document.addEventListener('mousemove', handleMove);
-        document.addEventListener('mouseup', handleUp);
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
         return () => {
-            document.removeEventListener('mousemove', handleMove);
-            document.removeEventListener('mouseup', handleUp);
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
         };
-    }, [marquee, nodes, svgToOverlay, setSelectedNodeIndex]);
+    }, [marquee, toOverlay, setSelectedNodes]);
 
-    // Click on empty space inside PathEditor deselects node but stays in mode
-    const handleOverlayClick = useCallback((e: React.MouseEvent) => {
-        if (e.target === overlayRef.current) {
-            setSelectedNodeIndex(null);
-            setSelectedNodeIndices(new Set());
-        }
-    }, [setSelectedNodeIndex]);
+    // ── Sizes ────────────────────────────────────────────────────────────────
 
-    // ── Add-mode: click on segment line to insert node ────────────────────────
-
-    const handleSegmentClick = useCallback((e: React.MouseEvent, segmentIndex: number) => {
-        if (pathEditTool !== 'add') return;
-        e.stopPropagation();
-        e.preventDefault();
-        handleAddNodeOnSegment(segmentIndex);
-    }, [pathEditTool, handleAddNodeOnSegment]);
-
-    // Get the viewBox from the SVG element
-    const viewBox = useMemo(() => {
-        const vb = svgElement.getAttribute('viewBox');
-        if (vb) return vb;
-        const w = svgElement.clientWidth || 100;
-        const h = svgElement.clientHeight || 100;
-        return `0 0 ${w} ${h}`;
-    }, [svgElement]);
-
+    const viewBox = svgElement.getAttribute('viewBox')
+        || `0 0 ${svgElement.clientWidth || 100} ${svgElement.clientHeight || 100}`;
     const svgWidth = svgElement.clientWidth || 100;
     const svgHeight = svgElement.clientHeight || 100;
-
-    // Compute inverse scale: viewBox units → screen pixels = (svgWidth / vbWidth) * zoom
-    // To keep handles at constant screen size, multiply sizes by this factor.
-    const vbParts = viewBox.split(/\s+/).map(Number);
-    const vbWidth = vbParts[2] || svgWidth;
-    const viewBoxToScreenScale = (svgWidth / vbWidth) * zoom;
-    const iz = 1 / viewBoxToScreenScale; // inverse: screen px → viewBox units
-
-    // Sizes in viewBox units that yield constant screen-pixel appearance
-    const anchorR = (ANCHOR_SIZE / 2) * iz;
-    const smoothR = (SMOOTH_SIZE / 2) * iz;
-    const handleR = (HANDLE_SIZE / 2) * iz;
-    const strokeW = 1.5 * iz;
-    const strokeWThin = iz;
-    const strokeWThick = 3 * iz;
-    const dashArray = `${3 * iz} ${2 * iz}`;
-    const segHitWidth = 12 * iz;
-
-    // Tool-specific cursor
-    const toolCursor = pathEditTool === 'add' ? 'copy'
-        : pathEditTool === 'delete' ? 'not-allowed'
-        : 'default';
+    const vbWidth = Number(viewBox.split(/[\s,]+/)[2]) || svgWidth;
+    const iz = 1 / ((svgWidth / vbWidth) * zoom); // screen px → viewBox units
 
     if (nodes.length === 0) {
         return (
-            <div
-                className="absolute inset-0 z-20 flex items-center justify-center text-sm text-slate-400"
-                style={{ width: svgWidth, height: svgHeight }}
-            >
+            <div className="absolute inset-0 z-20 flex items-center justify-center text-sm text-slate-400"
+                style={{ width: svgWidth, height: svgHeight }}>
                 {t('svgEditor.notEditableShape')}
             </div>
         );
     }
 
-    // ── Render segment lines (for add-mode click targets) ─────────────────────
+    // ── Render ───────────────────────────────────────────────────────────────
 
-    const renderSegments = () => {
-        if (pathEditTool !== 'add') return null;
-        const segments: React.ReactNode[] = [];
-        for (let i = 1; i < nodes.length; i++) {
-            const prev = nodes[i - 1];
-            const curr = nodes[i];
-            if (curr.kind === 'anchor-close') continue;
-
-            // For bezier curves, render the actual curve path as hit target
-            // (straight <line> would miss the visible curve entirely).
-            // segmentIndex = i-1 because insertNodeAtSegment expects the START node index.
-            if (curr.command === 'C' && curr.cp1 && curr.cp2) {
-                const p0 = svgToOverlay(prev.anchor);
-                const c1 = svgToOverlay(curr.cp1);
-                const c2 = svgToOverlay(curr.cp2);
-                const p3 = svgToOverlay(curr.anchor);
-                const d = `M${p0.x},${p0.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${p3.x},${p3.y}`;
-                segments.push(
-                    <path
-                        key={`seg-${i}`}
-                        d={d}
-                        fill="none"
-                        stroke="transparent"
-                        strokeWidth={segHitWidth}
-                        style={{ cursor: 'copy' }}
-                        onClick={(e) => handleSegmentClick(e, i - 1)}
-                    />
-                );
-            } else if (curr.command === 'Q' && curr.cp1) {
-                const p0 = svgToOverlay(prev.anchor);
-                const c1 = svgToOverlay(curr.cp1);
-                const p2 = svgToOverlay(curr.anchor);
-                const d = `M${p0.x},${p0.y} Q${c1.x},${c1.y} ${p2.x},${p2.y}`;
-                segments.push(
-                    <path
-                        key={`seg-${i}`}
-                        d={d}
-                        fill="none"
-                        stroke="transparent"
-                        strokeWidth={segHitWidth}
-                        style={{ cursor: 'copy' }}
-                        onClick={(e) => handleSegmentClick(e, i - 1)}
-                    />
-                );
-            } else {
-                // Straight segment (L, M)
-                const p1 = svgToOverlay(prev.anchor);
-                const p2 = svgToOverlay(curr.anchor);
-                segments.push(
-                    <line
-                        key={`seg-${i}`}
-                        x1={p1.x} y1={p1.y}
-                        x2={p2.x} y2={p2.y}
-                        stroke="transparent"
-                        strokeWidth={segHitWidth}
-                        style={{ cursor: 'copy' }}
-                        onClick={(e) => handleSegmentClick(e, i - 1)}
-                    />
-                );
-            }
+    const segmentD = (j: number): string | null => {
+        const n = nodes[j];
+        if (j === 0 || n.command === 'M') return null;
+        const p0 = toOverlay(nodes[j - 1].anchor);
+        const p1 = toOverlay(n.anchor);
+        if (n.command === 'C' && n.cp1 && n.cp2) {
+            const c1 = toOverlay(n.cp1), c2 = toOverlay(n.cp2);
+            return `M${p0.x},${p0.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${p1.x},${p1.y}`;
         }
-        return segments;
+        if (n.command === 'Q' && n.cp1) {
+            const c = toOverlay(n.cp1);
+            return `M${p0.x},${p0.y} Q${c.x},${c.y} ${p1.x},${p1.y}`;
+        }
+        return `M${p0.x},${p0.y} L${p1.x},${p1.y}`;
     };
 
-    // ── Render node shapes ───────────────────────────────────────────────────
+    // Handles shown: those of the selected anchors, their neighbours and the hovered one.
+    const visible = new Set<number>();
+    for (const i of selected) { visible.add(i); visible.add(i - 1); visible.add(i + 1); }
+    if (hoverNode != null) visible.add(hoverNode);
 
-    const renderAnchor = (node: ParsedNode) => {
-        const { anchor, kind, index } = node;
-        const isSelected = selectedNodeIndex === index || selectedNodeIndices.has(index);
-        const isDeleteTarget = pathEditTool === 'delete' && hoverNodeIndex === index;
-        const fillColor = isSelected ? ANCHOR_SELECTED_FILL : ANCHOR_COLOR;
-        const strokeColor = isDeleteTarget ? DELETE_RING_COLOR
-            : isSelected ? ANCHOR_SELECTED_STROKE : ANCHOR_STROKE;
-        const o = svgToOverlay(anchor);
-
-        const hoverProps = {
-            onMouseEnter: () => setHoverNodeIndex(index),
-            onMouseLeave: () => setHoverNodeIndex(null),
-        };
-
-        if (kind === 'anchor-close') {
-            // Hollow circle — not draggable
-            return (
-                <circle
-                    key={`anchor-${index}`}
-                    cx={o.x} cy={o.y} r={handleR}
-                    fill="rgba(255,255,255,0.6)"
-                    stroke={isSelected ? ANCHOR_SELECTED_STROKE : ANCHOR_STROKE}
-                    strokeWidth={2 * iz}
-                    style={{ cursor: 'default' }}
-                />
+    const handleEls: React.ReactNode[] = [];
+    nodes.forEach((n, j) => {
+        if (n.command !== 'C' && n.command !== 'Q') return;
+        const pairs: Array<['cp1' | 'cp2', number]> = n.command === 'Q' ? [['cp1', j]] : [['cp1', j - 1], ['cp2', j]];
+        for (const [which, a] of pairs) {
+            const cp = n[which];
+            if (!cp || !(visible.has(a) || (n.command === 'Q' && visible.has(j - 1)))) continue;
+            const o = toOverlay(cp), A = toOverlay(nodes[a].anchor);
+            handleEls.push(
+                <g key={`h-${j}-${which}`}>
+                    <line x1={A.x} y1={A.y} x2={o.x} y2={o.y} stroke={HANDLE_STROKE} strokeWidth={iz} pointerEvents="none" />
+                    <circle cx={o.x} cy={o.y} r={(HIT_SIZE / 2) * iz} fill="transparent"
+                        style={{ cursor: 'move' }} onMouseDown={e => onHandleDown(e, j, which)} />
+                    <circle cx={o.x} cy={o.y} r={(HANDLE_SIZE / 2) * iz} fill={HANDLE_FILL}
+                        stroke={HANDLE_STROKE} strokeWidth={1.25 * iz} pointerEvents="none" />
+                </g>
             );
         }
+    });
 
-        const anchorCursor = pathEditTool === 'delete' ? 'not-allowed'
-            : pathEditTool === 'add' ? 'copy'
-            : 'crosshair';
-
-        const commonProps = {
-            onMouseDown: (e: React.MouseEvent) => handleMouseDown(e, index, 'anchor'),
-            style: { cursor: anchorCursor as string },
-            ...hoverProps,
-        };
-
-        if (kind === 'anchor-corner') {
-            // Diamond
-            const points = `${o.x},${o.y - anchorR} ${o.x + anchorR},${o.y} ${o.x},${o.y + anchorR} ${o.x - anchorR},${o.y}`;
-            return (
-                <polygon
-                    key={`anchor-${index}`}
-                    points={points}
-                    fill={fillColor} stroke={strokeColor}
-                    strokeWidth={isDeleteTarget ? strokeWThick : strokeW}
-                    {...commonProps}
-                />
-            );
-        }
-
-        if (kind === 'anchor-smooth') {
-            // Circle
-            return (
-                <circle
-                    key={`anchor-${index}`}
-                    cx={o.x} cy={o.y} r={smoothR}
-                    fill={fillColor} stroke={strokeColor}
-                    strokeWidth={isDeleteTarget ? strokeWThick : strokeW}
-                    {...commonProps}
-                />
-            );
-        }
-
-        // anchor-asymm — Square
+    const anchorEls = nodes.map(n => {
+        if (n.command === 'Z') return null;
+        const { index: i, kind } = n;
+        const o = toOverlay(n.anchor);
+        const isSel = selected.has(i);
+        const doomed = pathEditTool === 'delete' && hoverNode === i;
+        const r = (ANCHOR_SIZE / 2) * iz * (hoverNode === i ? 1.25 : 1);
+        const fill = isSel ? SELECTED_FILL : ANCHOR_FILL;
+        const stroke = doomed ? DELETE_RING : isSel ? SELECTED_STROKE : ANCHOR_STROKE;
+        const sw = (doomed ? 2.5 : 1.5) * iz;
+        const shape = kind === 'anchor-smooth'
+            ? <circle cx={o.x} cy={o.y} r={r} fill={fill} stroke={stroke} strokeWidth={sw} pointerEvents="none" />
+            : kind === 'anchor-asymm'
+                ? <polygon points={`${o.x},${o.y - r * 1.2} ${o.x + r * 1.2},${o.y} ${o.x},${o.y + r * 1.2} ${o.x - r * 1.2},${o.y}`}
+                    fill={fill} stroke={stroke} strokeWidth={sw} pointerEvents="none" />
+                : <rect x={o.x - r} y={o.y - r} width={r * 2} height={r * 2} fill={fill} stroke={stroke} strokeWidth={sw} pointerEvents="none" />;
         return (
-            <rect
-                key={`anchor-${index}`}
-                x={o.x - smoothR} y={o.y - smoothR} width={smoothR * 2} height={smoothR * 2}
-                fill={fillColor} stroke={strokeColor}
-                strokeWidth={isDeleteTarget ? strokeWThick : strokeW}
-                {...commonProps}
-            />
+            <g key={`a-${i}`}>
+                {isSel && <circle cx={o.x} cy={o.y} r={r + 2.5 * iz} fill="none" stroke={ANCHOR_STROKE} strokeWidth={iz} pointerEvents="none" />}
+                <circle cx={o.x} cy={o.y} r={(HIT_SIZE / 2) * iz} fill="transparent"
+                    style={{ cursor: pathEditTool === 'delete' ? 'not-allowed' : 'move' }}
+                    onMouseDown={e => onAnchorDown(e, i)}
+                    onDoubleClick={e => { e.stopPropagation(); if (pathEditMode?.elementType === 'path') { setSelectedNodes([i]); toggleNodeSmooth(); } }}
+                    onMouseEnter={() => setHoverNode(i)} onMouseLeave={() => setHoverNode(h => (h === i ? null : h))}>
+                    <title>{t('svgEditor.nodeHint')}</title>
+                </circle>
+                {shape}
+            </g>
         );
+    });
+
+    const box = marquee && {
+        x: Math.min(marquee.x0, marquee.x1), y: Math.min(marquee.y0, marquee.y1),
+        width: Math.abs(marquee.x1 - marquee.x0), height: Math.abs(marquee.y1 - marquee.y0),
     };
-
-    const renderHandle = (node: ParsedNode, type: 'cp1' | 'cp2', allNodes: ParsedNode[]) => {
-        const cp = type === 'cp1' ? node.cp1 : node.cp2;
-        if (!cp) return null;
-        if (node.command === 'A') return null; // Arc params are not draggable handles
-
-        const o = svgToOverlay(cp);
-        // cp1 is the "out" handle from the PREVIOUS anchor → line connects to prev anchor
-        // cp2 is the "in" handle to THIS anchor → line connects to this anchor
-        let lineTarget: Point;
-        if (type === 'cp1' && node.index > 0) {
-            lineTarget = svgToOverlay(allNodes[node.index - 1].anchor);
-        } else {
-            lineTarget = svgToOverlay(node.anchor);
-        }
-
-        return (
-            <React.Fragment key={`handle-${node.index}-${type}`}>
-                {/* Dashed line from anchor to handle */}
-                <line
-                    x1={lineTarget.x} y1={lineTarget.y}
-                    x2={o.x} y2={o.y}
-                    stroke={HANDLE_LINE_COLOR}
-                    strokeWidth={strokeWThin}
-                    strokeDasharray={dashArray}
-                    pointerEvents="none"
-                />
-                {/* Handle circle */}
-                <circle
-                    cx={o.x} cy={o.y} r={handleR}
-                    fill={HANDLE_COLOR} stroke={HANDLE_STROKE} strokeWidth={strokeWThin}
-                    style={{ cursor: pathEditTool === 'select' ? 'move' : toolCursor }}
-                    onMouseDown={(e) => handleMouseDown(e, node.index, type)}
-                />
-            </React.Fragment>
-        );
-    };
-
-    // Marquee rect
-    const marqueeRect = marquee ? {
-        x: Math.min(marquee.startX, marquee.currentX),
-        y: Math.min(marquee.startY, marquee.currentY),
-        width: Math.abs(marquee.currentX - marquee.startX),
-        height: Math.abs(marquee.currentY - marquee.startY),
-    } : null;
 
     return (
-        <svg
-            ref={overlayRef}
-            viewBox={viewBox}
-            overflow="visible"
-            className="absolute inset-0 z-20 pointer-events-auto"
-            style={{ width: svgWidth, height: svgHeight, cursor: toolCursor, overflow: 'visible' }}
-            onClick={handleOverlayClick}
-            onMouseDown={handleOverlayMouseDown}
-        >
-            {/* Segment click targets for add mode */}
-            {renderSegments()}
-            {/* Render handle lines and circles first (below anchors) */}
-            {nodes.map(node => (
-                <React.Fragment key={`handles-${node.index}`}>
-                    {renderHandle(node, 'cp1', nodes)}
-                    {renderHandle(node, 'cp2', nodes)}
-                </React.Fragment>
-            ))}
-            {/* Render anchors on top */}
-            {nodes.map(renderAnchor)}
-            {/* Marquee selection rect */}
-            {marqueeRect && (
-                <rect
-                    x={marqueeRect.x} y={marqueeRect.y}
-                    width={marqueeRect.width} height={marqueeRect.height}
-                    fill="rgba(99,102,241,0.1)"
-                    stroke="#6366f1"
-                    strokeWidth={strokeWThin}
-                    strokeDasharray={`${4 * iz} ${2 * iz}`}
-                    pointerEvents="none"
-                />
+        <svg ref={overlayRef} data-editor-overlay viewBox={viewBox} overflow="visible"
+            className="absolute inset-0 z-20 pointer-events-auto select-none"
+            style={{ width: svgWidth, height: svgHeight, overflow: 'visible', cursor: pathEditTool === 'add' ? 'copy' : 'default' }}
+            onMouseDown={onOverlayDown}>
+            {nodes.map((n, j) => {
+                const d = segmentD(j);
+                if (!d) return null;
+                const hot = hoverSeg === j;
+                return (
+                    <g key={`s-${j}`}>
+                        <path d={d} fill="none" stroke={hot ? HOVER_OUTLINE : OUTLINE}
+                            strokeWidth={(hot ? 2 : 1) * iz} pointerEvents="none" />
+                        <path d={d} fill="none" stroke="transparent" strokeWidth={10 * iz}
+                            style={{ cursor: pathEditTool === 'add' ? 'copy' : 'pointer' }}
+                            onMouseDown={e => onSegmentDown(e, j)}
+                            onMouseEnter={() => setHoverSeg(j)} onMouseLeave={() => setHoverSeg(s => (s === j ? null : s))}>
+                            <title>{t('svgEditor.segmentHint')}</title>
+                        </path>
+                    </g>
+                );
+            })}
+            {handleEls}
+            {anchorEls}
+            {box && (
+                <rect {...box} fill="rgba(99,102,241,0.08)" stroke={OUTLINE} strokeWidth={iz}
+                    strokeDasharray={`${4 * iz} ${2 * iz}`} pointerEvents="none" />
             )}
         </svg>
     );
+}
+
+/** Index of the M that starts the subpath containing node j. */
+function subpathStart(nodes: ParsedNode[], j: number): number {
+    for (let i = j; i >= 0; i--) if (nodes[i].command === 'M') return i;
+    return 0;
 }

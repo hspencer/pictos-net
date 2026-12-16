@@ -148,6 +148,45 @@ export function ensureDraftGroups(row: Partial<RowData>, svg: string): string {
     }
 }
 
+/**
+ * Move every shape outside an element group (and the content of stale groups)
+ * into one element's group, chosen by a person from the draft checklist.
+ * Transforms of the unbound wrappers travel with each shape, so nothing moves
+ * on the canvas. Refuses a target that sits under a transform.
+ */
+export function assignLoose(row: Partial<RowData>, svg: string, targetId: string): string {
+    const result = inspect(row, ensureDraftGroups(row, svg));
+    if (!('doc' in result)) return svg;
+    const { doc, elements, groups } = result;
+    const root = doc.documentElement;
+    const target = groups.get(targetId);
+    if (!target || elements.get(targetId)?.concept === 'Root') throw new Error(`No group for element ${targetId}`);
+    for (let a: Element | null = target; a && a !== root; a = a.parentNode as Element | null)
+        if (a.getAttribute?.('transform')) throw new Error(`Group ${targetId} is transformed`);
+    const bound = new Set([...groups.keys()].filter(id => elements.get(id)?.concept !== 'Root'));
+    for (const n of Array.from(doc.getElementsByTagName('*'))) {
+        if (!GEOMETRY.has(n.localName)) continue;
+        const transforms: string[] = [];
+        let a = n.parentNode as Element | null;
+        while (a && a !== root && a.localName !== 'defs' && !bound.has(a.getAttribute?.('id') ?? '')) {
+            const tf = a.getAttribute?.('transform');
+            if (tf) transforms.unshift(tf);
+            a = a.parentNode as Element | null;
+        }
+        if (a !== root) continue; // already bound, or a definition
+        let moved: Element = n;
+        if (transforms.length) {
+            moved = doc.createElementNS(SVG_NS, 'g');
+            moved.setAttribute('transform', transforms.join(' '));
+            moved.appendChild(n);
+        }
+        target.appendChild(moved);
+    }
+    for (const g of Array.from(doc.getElementsByTagName('g')))
+        if (g.hasAttribute('data-concept') && !elements.has(g.getAttribute('id') ?? '') && !hasGeometry(g)) g.parentNode?.removeChild(g);
+    return new XMLSerializer().serializeToString(doc as any);
+}
+
 /** Canonical SVG for this draft, or an Error carrying `issues`. */
 export function certifyDraft(row: Partial<RowData>, svg: string, implicit: ImplicitChoices = {}, parentSha256?: string): string {
     const result = inspect(row, svg, implicit);

@@ -210,7 +210,7 @@ Tres fases automáticas (1 → 2 → 3) y una cuarta que inicia el usuario. La U
 ```mermaid
 flowchart TD
     UTT["Enunciado<br>RowData.UTTERANCE"]
-    CFG["GlobalConfig de la librería<br>lang · geoContext · domainContext<br>visualStylePrompt · svgStyleDefs"]
+    CFG["GlobalConfig de la librería<br>lang · geoContext · domainContext<br>visualStylePrompt"]
 
     subgraph P1["1 · COMPRENDER — GPT-6 Luna (alt. Claude Haiku 5.5)"]
         F1["tool use forzado analyze_utterance<br>validación pictos-nlu-schema 1.1.0<br>reintento con reparación de contrato"]
@@ -244,13 +244,12 @@ flowchart TD
     BMP -->|"Solo trazar<br>VectorizerModal"| RAW
     RAW -->|"Estructurar trazado"| F4
     EL -.->|"árbol objetivo"| F4
-    CFG -.->|"svgStyleDefs · svgKeyframes"| F4
     F4 --> CERT["structuredSvg certificado<br>pictos-svg-schema"]
     F4 --> DRAFT["structuredSvgDraft<br>borrador + lista de lo que falta"]
     DRAFT -->|"Certificar en la lista<br>o Guardar en el editor"| CERT
 ```
 
-**Invalidación.** Editar el enunciado marca NLU, composición e imagen como `outdated`. Editar el NLU marca composición e imagen; editar el árbol o el prompt marca la imagen. Cualquier cambio en las fases 1 o 2 limpia `svgReference` y marca el SVG estructurado (`applySvgSafeUpdate` en `services/svgCanonical.ts`). La cascada automática no incluye ESTRUCTURAR. Cambiar la configuración de la librería no marca filas, salvo el modelo de PRODUCIR, que ofrece regenerar las filas hechas con otro modelo.
+**Invalidación.** Editar el enunciado marca NLU, composición e imagen como `outdated`. Editar el NLU marca composición e imagen; editar el árbol o el prompt marca la imagen. Editar el árbol además guarda `promptStale` en la fila hasta que se regenere la instrucción espacial; al producir con ella pendiente, la interfaz pregunta si regenerarla o usarla como está. Si elementos, instrucción y análisis discrepan, mandan los elementos (`semanticContext` en `imagePrompts.js` y `buildSpatialPromptRequest`). Cada imagen conserva en `imageRequest` el texto exacto que recibió el modelo y si la instrucción estaba desactualizada. Cualquier cambio en las fases 1 o 2 limpia `svgReference` y marca el SVG estructurado (`applySvgSafeUpdate` en `services/svgCanonical.ts`). La cascada automática no incluye ESTRUCTURAR. Cambiar la configuración de la librería no marca filas, salvo el modelo de PRODUCIR, que ofrece regenerar las filas hechas con otro modelo.
 
 **Ejecución por lote.** "Generar en lote" (menú de la librería) envía hasta 25 filas a `api-pipeline-batch-create`; un worker en segundo plano corre 1 → 2 → 3 por fila, aísla los fallos y corta el lote si el proveedor devuelve un 429 terminal (`pipelineQuotaCircuit.js`). El cliente sondea y descarga fila por fila.
 
@@ -356,7 +355,6 @@ erDiagram
         object geoContext
         string domainContext
         string visualStylePrompt
-        array svgStyleDefs
         string generationModel
         string credits
         string license
@@ -392,7 +390,7 @@ erDiagram
 
 Las secuencias y los tableros referencian filas; no son dueños de ellas. El audio pertenece a la fila, así que todas las celdas que apuntan a la misma fila suenan igual.
 
-`GlobalConfig` (`types.ts:417`) agrupa: idioma y lugar (`lang`, `uiLang`, `geoContext`), contexto de dominio (`domainContext`), modelos por fase (`comprenderModel`, `componerModel`, `generationModel`, `openaiImageQuality`, `phase5Model`), estilo (`visualStylePrompt`, `svgStyleDefs`, `svgKeyframes`, `paletteColors`, `recraftStyleId`), atribución (`name`, `credits`, `license`) y registro (`recording`). `saveLibraryConfig` no guarda un modelo igual al de su fase por defecto, de modo que una librería sigue al catálogo cuando cambia el default. Toda configuración que entra a la app pasa por `libraryConfigMigration.js`.
+`GlobalConfig` (`types.ts:417`) agrupa: idioma y lugar (`lang`, `uiLang`, `geoContext`), contexto de dominio (`domainContext`), modelos por fase (`comprenderModel`, `componerModel`, `generationModel`, `openaiImageQuality`, `phase5Model`), estilo (`visualStylePrompt`, `paletteColors`, `recraftStyleId`; las clases de los SVG vienen del framework atómico fijo `services/svgFramework.ts`), atribución (`name`, `credits`, `license`) y registro (`recording`). `saveLibraryConfig` no guarda un modelo igual al de su fase por defecto, de modo que una librería sigue al catálogo cuando cambia el default. Toda configuración que entra a la app pasa por `libraryConfigMigration.js`.
 
 ## 7. Persistencia
 
@@ -532,6 +530,14 @@ flowchart TD
     APP --> CON["Consola<br>diagnóstico exportable"]
     APP --> MOD["OnboardingModal · PDFExportModal ·<br>ParticipateModal"]
 ```
+
+**Solo trazar** (`VectorizerModal`, VTracer 0.6) limpia en tres pasos, todos locales:
+
+1. `prepareForTrace` dibuja el bitmap al doble de tamaño (con paleta o en blanco y negro) y lo aplana. `posterize` elige la paleta con una muestra en cuadrícula de toda la imagen, une los tonos casi idénticos y disuelve las franjas delgadas de tono intermedio, o casi igual al de una zona vecina, que el suavizado de bordes deja junto a los contornos.
+2. VTracer traza con los umbrales escalados (`scaledConfig`).
+3. `finishTrace` devuelve los trazos al tamaño original y los simplifica con `utils/pathSimplify.ts`, la misma función del botón "Simplificar" del editor: separa rectas, esquinas y curvas. El control "Limpieza de vértices" (`simplify`, 0,5 px por defecto) lo regula. No actúa en modo Recorte a color, donde las formas vecinas comparten borde y simplificarlas por separado abriría grietas.
+
+Estructurar desde el bitmap usa VTracer 1.0 y no pasa por estos pasos.
 
 Interfaz bilingüe `es-419` / `en-GB` (`locales/`, `useTranslation`); los IDs semánticos de la UI están en [UI_MAP.md](UI_MAP.md) y las reglas visuales en [UI_CONVENTIONS.md](UI_CONVENTIONS.md).
 

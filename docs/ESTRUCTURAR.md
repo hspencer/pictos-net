@@ -14,6 +14,8 @@ Implementación:
 | Booleanas | `services/svgBooleanOps.ts` |
 | Contrato del artefacto | `specs/svg-structuring.allium`, `schemas/pictos-svg-schema/` |
 
+Escenarios de uso, acciones y caminos hacia el SVG certificado: [ESTRUCTURAR_ESCENARIOS.md](ESTRUCTURAR_ESCENARIOS.md).
+
 Plan y evaluación: [Optimización conjunta de VECTORIZAR y ESTRUCTURAR](archivo/PLAN_VECTORIZAR_ESTRUCTURAR_2026-10-29.md) (estado por entrega, piloto de 10 casos de ICAP en `docs/eval/`).
 
 ## Principios
@@ -139,6 +141,8 @@ El ensamblado produce siempre un borrador cuando puede renderizar algo. Para **c
 - NLU, enunciado y composición idénticos a los de la fila.
 
 Un NLU histórico que no cumple el perfil vigente, un enlace faltante o geometría sin asignar dejan el borrador visible, editable y descargable, con el motivo localizado. Un borrador nunca reemplaza la revisión aceptada anterior.
+
+Un borrador termina de una de tres maneras, todas desde su panel: **Certificar** (habilitado cuando la lista de pendientes queda vacía), **Reintentar** (vuelve a estructurar desde la misma entrada: el bitmap si existe, si no el trazado) o **Descartar**. La certificación manual consiste en que la persona resuelve cada pendiente en el mismo panel, sin pasar por el editor: elegir conceptos faltantes, declarar implícita una acción sin dibujo, quitar de la composición un elemento no dibujado, o asignar todas las formas sueltas (y el contenido de grupos obsoletos) a un elemento (`assignLoose` en `services/svgDraftCertification.ts`, que conserva las transformaciones de los contenedores para que nada se mueva). El esquema nunca se relaja: lo que no lo cumple no se certifica.
 
 ## Edición posterior en el editor
 

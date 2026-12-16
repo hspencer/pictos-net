@@ -272,6 +272,9 @@ export interface RowData {
   // Phase 2: "Componer" (Compose) - Visual Strategy
   elements?: VisualElement[];
   prompt?: string;
+  /** Elements were edited after `prompt` was last generated. Hand-editing the
+   *  prompt does not clear it; only a regeneration does. */
+  promptStale?: boolean;
 
   // Phase 3: "Producir" (Produce) - Image Generation
   bitmap?: string;       // Base64 PNG data URL — set by bitmap-producing models
@@ -286,6 +289,9 @@ export interface RowData {
   generationModel?: GenerationModel;
   /** OpenAI quality frozen with the generated artifact, not the current config. */
   generationQuality?: OpenAIImageQuality;
+  /** What the image model received for the current image; replaced with it.
+   *  Absent on images made before 2026-12-12. */
+  imageRequest?: ImageRequest;
 
   // Discard flags. When true, the artifact is preserved on disk and in
   // memory (for telemetry / research / regeneration) but is NOT
@@ -404,6 +410,18 @@ export function migrateGenerationModel(model: string | undefined): GenerationMod
 }
 
 /** Result from Phase 3 (PRODUCIR). Exactly one of svg/bitmap will be set. */
+/** Exact text sent to the image model, kept as evidence of the generation. */
+export interface ImageRequest {
+  prompt: string;
+  /** Quiver receives the library style apart from the content. */
+  instructions?: string;
+  /** Recraft palette. */
+  colors?: string[];
+  /** The spatial instruction predated the last element edit when this was sent. */
+  promptStale?: boolean;
+  createdAt: string;
+}
+
 export interface Phase3Result {
   /** Present for vector models (Recraft *_vector) — native SVG string. */
   svg?: string;
@@ -411,6 +429,7 @@ export interface Phase3Result {
   bitmap?: string;
   generationModel: GenerationModel;
   generationQuality?: OpenAIImageQuality;
+  imageRequest: ImageRequest;
 }
 
 // ── Config ───────────────────────────────────────────────────────────────────
@@ -451,14 +470,6 @@ export interface GlobalConfig {
    *  Tells the NLU how to interpret utterances within a specific domain (e.g. "computer
    *  interface", "hospital", "cooking"). Separate from visualStylePrompt which targets Phase 3. */
   domainContext?: string;
-  /** Structured style definitions — single source of truth for CSS classes embedded in SVGs */
-  svgStyleDefs?: StyleDefinition[];
-  /** Structured keyframe definitions */
-  svgKeyframes?: KeyframeDefinition[];
-  /** @deprecated Use svgStyleDefs instead */
-  svgStyles?: {
-    [className: string]: SVGStyleConfig;
-  };
   /** Intervention recording setting (see specs/intervention-recording.allium) */
   recording?: RecordingSetting;
   /** Library presentation mode (see specs/library-views.allium) */
@@ -579,6 +590,7 @@ export interface LibraryMeta {
   boardCount?: number;
   language?: string;
   sourceTemplate?: string;  // filename in /libraries/ — set when loaded from a template card
+  sourceUrl?: string;       // catalogue URL — set when opened from librerias.pictos.net
 }
 
 // ── Sequences ──────────────────────────────────────────────────────────────
@@ -604,7 +616,7 @@ export interface Sequence {
 
 // ── Boards ──────────────────────────────────────────────────────────────────
 
-export type FitzgeraldColor = 'amarillo' | 'verde' | 'azul' | 'naranja' | 'rosa' | 'morado' | 'gris';
+export type FitzgeraldColor = 'amarillo' | 'verde' | 'azul' | 'naranja' | 'rosa' | 'morado' | 'rojo' | 'cafe' | 'gris';
 
 export const FITZGERALD_BG: Record<FitzgeraldColor, string> = {
   amarillo: '#FEF08A',  // Personas / pronombres
@@ -613,6 +625,10 @@ export const FITZGERALD_BG: Record<FitzgeraldColor, string> = {
   naranja:  '#FED7AA',  // Sustantivos / objetos
   rosa:     '#FBCFE8',  // Preposiciones / palabras funcionales
   morado:   '#DDD6FE',  // Expresiones sociales / saludos
+  // Rojo and café are more saturated than the rest on purpose: a pale red
+  // reads as rosa and a pale brown as naranja at board distance.
+  rojo:     '#FCA5A5',  // Negación / urgencia (no, ayuda, me duele)
+  cafe:     '#D6BFA8',  // Adverbios: tiempo, lugar, cantidad
   gris:     '#E2E8F0',  // Artículos / palabras secundarias
 };
 

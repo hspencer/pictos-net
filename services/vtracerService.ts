@@ -17,6 +17,9 @@
 
 import type { ColorImageConverter, BinaryImageConverter } from '../lib/vtracer-wasm/vtracer_webapp';
 import { posterize } from './posterize';
+import { roundPathD } from './svgPathPolish';
+import { simplifyPath } from '../utils/pathSimplify';
+import { bakeMatrixIntoPathD, parseTransformToMatrix } from '../utils/svgNormalizer';
 
 // Re-export the converter types for use in VectorizerModal
 export type Converter = ColorImageConverter | BinaryImageConverter;
@@ -50,6 +53,8 @@ export interface VectorizerConfig {
     pathPrecision?: number;
     /** Flatten to this many colours (k-means + majority filter) before tracing; 0 = off. Default: 10 */
     paletteSize?: number;
+    /** Allowed deviation (px of the original) when removing redundant nodes after tracing; 0 = off. Default: 0.5 */
+    simplify?: number;
 }
 
 export const DEFAULT_CONFIG: Required<VectorizerConfig> = {
@@ -65,6 +70,7 @@ export const DEFAULT_CONFIG: Required<VectorizerConfig> = {
     spliceThreshold: 45,
     pathPrecision: 8,
     paletteSize: 10,
+    simplify: 0.5,
 };
 
 export interface VectorizerResult {
@@ -393,16 +399,47 @@ export async function drawBitmapToCanvas(
 }
 
 /**
- * Copy `src` into `dst` (the canvas the WASM reads), flattened to `paletteSize`
- * colours first when > 0. The visible original stays untouched.
+ * Copy `src` into `dst` (the canvas the WASM reads). Flat colour and B/N traces
+ * are read at twice the size: the antialiased edge then decides the outline to
+ * half a pixel instead of leaving a one-pixel staircase. Returns the scale used,
+ * which scaledConfig and finishTrace need. The visible original stays untouched.
  */
-export function prepareForTrace(src: HTMLCanvasElement, dst: HTMLCanvasElement, paletteSize: number): void {
-    dst.width = src.width;
-    dst.height = src.height;
+export function prepareForTrace(src: HTMLCanvasElement, dst: HTMLCanvasElement, config: VectorizerConfig): number {
+    const palette = config.colorMode === 'bw' ? 0 : config.paletteSize ?? 0;
+    const scale = palette > 0 || config.colorMode === 'bw' ? 2 : 1;
+    dst.width = src.width * scale;
+    dst.height = src.height * scale;
     const ctx = dst.getContext('2d')!;
-    const image = src.getContext('2d')!.getImageData(0, 0, src.width, src.height);
-    if (paletteSize > 0) image.data.set(posterize(image.data, image.width, image.height, paletteSize));
-    ctx.putImageData(image, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, dst.width, dst.height);
+    if (palette > 0) {
+        const image = ctx.getImageData(0, 0, dst.width, dst.height);
+        image.data.set(posterize(image.data, dst.width, dst.height, palette, 2, 3 * scale));
+        ctx.putImageData(image, 0, 0);
+    }
+    return scale;
+}
+
+/** The same settings for a canvas `scale` times larger: pixel lengths grow with it. */
+export const scaledConfig = (config: VectorizerConfig, scale: number): VectorizerConfig => ({
+    ...config,
+    filterSpeckle: (config.filterSpeckle ?? DEFAULT_CONFIG.filterSpeckle) * scale,
+    lengthThreshold: (config.lengthThreshold ?? DEFAULT_CONFIG.lengthThreshold) * scale,
+});
+
+/**
+ * Bring traced paths back to the original's pixels (transforms baked in) and
+ * drop redundant nodes. Cut-out shapes share their borders, so simplifying each
+ * one alone would open gaps: they are only rescaled.
+ */
+export function finishTrace(svg: SVGElement, scale: number, config: VectorizerConfig): void {
+    const tol = config.hierarchical === 'cutout' && config.colorMode !== 'bw' ? 0 : config.simplify ?? DEFAULT_CONFIG.simplify;
+    const shrink = new DOMMatrix().scale(1 / scale);
+    for (const path of svg.querySelectorAll('path')) {
+        const d = bakeMatrixIntoPathD(path.getAttribute('d') ?? '', shrink.multiply(parseTransformToMatrix(path.getAttribute('transform'))));
+        path.setAttribute('d', roundPathD(tol > 0 && config.mode !== 'none' ? simplifyPath(d, tol).d : d, 2));
+        path.removeAttribute('transform');
+    }
 }
 
 /**

@@ -39,7 +39,7 @@ Full architecture with Mermaid diagrams: docs/ARCHITECTURE.md. Research framing 
 - **API**: `services/aiClient.ts` — always-proxy client. All calls go through Netlify Functions (`callClaude`, `callRecraft`). No API key ever reaches the browser.
 - **Functions**: `netlify/functions/api-claude.js` (phases 1,2,4), `api-openai-text*` (phases 1,2 with GPT-6 Luna), `api-openai-worker-background.js` + `api-openai-poll.js` (phase 3, default), `api-gemini-worker-background.js` + `api-gemini-poll.js` (phase 3, Nano Banana 2 Lite), `api-recraft-worker-background.js` + `api-recraft-poll.js` (phase 3, Recraft), `api-quiver-worker-background.js` + `api-quiver-poll.js` (phase 3, Quiver Arrow 2), `api-gemini-detect.js` (entity detection before ESTRUCTURAR); dormant routes listed in docs/ARCHITECTURE.md section 15
 - **Machine API v1**: `netlify/functions/api-v1-comprender.js`, `api-v1-componer.js` (routes `/api/v1/*`) — thin shells over `_shared/apiV1.js` → `runPhase1`/`runPhase2`; revocable service credentials (`_shared/serviceCredentials.js`, CLI `scripts/service-credentials.mjs`), idempotency, contracts in `schemas/pictos-api-schema/`. Producir/Estructurar are draft contracts only. Reference: docs/API_V1.md
-- **State**: Zustand for SVG editor, localStorage for metadata, IndexedDB for binary (SVGs)
+- **State**: Zustand for SVG editor; IndexedDB for row metadata (`library_rows`, cached in memory by `libraryService`) and binaries; localStorage only for the library index, config, sequences and boards. Opening a library re-reads its record (`loadLibraryRows`) and throws rather than show it empty: an empty list on screen gets saved over the stored one
 - **Main orchestrator**: `App.tsx` — processCascade, processStep, row management
 
 ## Pipeline
@@ -54,12 +54,13 @@ Full architecture with Mermaid diagrams: docs/ARCHITECTURE.md. Research framing 
 - Method: forced tool use (`compose_pictogram`) — guaranteed JSON
 - Output: `{ elements: VisualElement[], prompt: string }`
 - Each element carries `concept` (Root/Agent/Action/Object/Context/Element) derived from NLU frame roles — flows to `data-concept` in the structured SVG; legacy rows fall back to `guessConceptFromId`
-- `generateSpatialPrompt()` regenerates only the prompt when user edits elements
+- `generateSpatialPrompt()` regenerates only the prompt when user edits elements. Tree edits set `row.promptStale` until a regeneration succeeds; producing while stale asks first (`requestStep` in App.tsx)
 
 ### Phase 3: PRODUCIR (default: gpt-image-2.5-flare)
 - Input: elements + prompt + visualStylePrompt + NLU context + utterance
 - Model: `gpt-image-2.5-flare` (default, `api-openai-worker-background` + `api-openai-poll`), `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite, Google alternative via `api-gemini-worker-background`, added 2026-11-06: p50 3.4 s, ~US$0.034, shares the 2 req/min Vertex image quota), `recraftv4_1_vector` (native SVG, `api-recraft`) and, restored 2026-11-07 at the user's request, the rest of the Recraft V4.1 family (Utility, Pro, Utility Pro; vector and raster). `arrow-2` (QuiverAI Arrow 2, native SVG, `active`, added 2026-11-10: library style sent apart as `instructions`, fixed 512 viewBox, temperature 0.4, reasoning low; ~30-60 s and ~US$0.07 per pictogram; `_shared/quiverImage.js` strips its credit comment and white canvas rects; server batch capped at 10 rows via catalog `batchMaxRows`; evidence research/2026-11-10_quiver-arrow2). Every other image model is retired (2026-11-01; Recraft V4 Styles stays retired: it needs a `style_id`); `gemini-2.5-flash-image` followed on 2026-11-05 (429 under concurrency), so Vertex batch is dormant. Evidence for the 2026-11-06 round: `research/2026-11-06_benchmark-producir/`
 - Prompt: one builder for browser and server, `netlify/functions/_shared/imagePrompts.js`; quoted snake_case element ids reach the image model as plain words (models drew them as captions)
+- Evidence: `row.imageRequest` keeps the exact text sent with the current image (`imageRequestOf`), batch included
 - Output: raw SVG string (`rawSvg`) for vector models; bitmap PNG (`bitmap`) for raster models
 
 ### Phase 4: ESTRUCTURAR (Claude Sonnet, optional, user-initiated)
@@ -84,8 +85,7 @@ Full architecture with Mermaid diagrams: docs/ARCHITECTURE.md. Research framing 
 | `geoContext` | 1, 4 | Active | Regional context + a11y metadata |
 | `domainContext` | 1, 2 | Active | Semantic domain injected into NLU + composition prompts (e.g. "hospital", "cooking") |
 | `visualStylePrompt` | 3 | Active | Text added to the image generation prompt |
-| `svgStyleDefs` | 2, 4 | Active | CSS definitions for SVG editor + structuring |
-| `svgKeyframes` | 4 | Active | Animation keyframes for structured SVG |
+| `svgStyleDefs`, `svgKeyframes`, `svgStyles` | — | Removed | Per-library styles; replaced 2026-12-10 by the fixed atomic framework (`services/svgFramework.ts`), dropped by `libraryConfigMigration` |
 | `generationModel` | 3 | Active | Phase 3 model: `gpt-image-2.5-flare` (default), `gemini-3.1-flash-lite-image`, Recraft V4.1 (`recraftv4_1[_utility][_pro][_vector]`), `arrow-2` (Quiver) |
 | `phase5Model` | 4 | Active | Phase 4 structuring model: `claude-sonnet-4-6` (only option); options come from the model catalog |
 | `aspectRatio` | — | Inactive | Was Gemini Image aspect ratio; no longer used |
@@ -97,7 +97,7 @@ Full architecture with Mermaid diagrams: docs/ARCHITECTURE.md. Research framing 
 - User-facing text in Spanish (es-419), i18n via `locales/` + `useTranslation()`
 - No emojis in Markdown or docs
 - Conventional commits: `type(scope): message`
-- SVG styles: zero inline attributes, two-level CSS model (see docs/CSS_STYLING_ARCHITECTURE.md)
+- SVG styles: zero inline attributes; atomic class framework (`services/svgFramework.ts`, one class per dimension: `fill-red stroke-black stroke-3`); a certified SVG embeds only the rules it uses; legacy composite classes (`.k`, `.red`) translate on editor load (see docs/CSS_STYLING_ARCHITECTURE.md)
 - Scripts in `scripts/` must support Node 18 (Netlify runtime) — no `import.meta.dirname`
 
 ## Key Patterns

@@ -557,7 +557,6 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
         restoreClassToLibrary,
         getResolvedClassValues,
         saveStyleDefinition,
-        styleDefinitions,
         removeShapeColor,
         selectElement,
     } = useSVGEditorStore();
@@ -625,8 +624,6 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
         setEditingStyle(null);
     };
 
-    const definitionOf = (cls: string) =>
-        styleDefinitions.find(s => s.selectors.includes(`.${cls}`)) ?? styleDefs.find(s => s.selectors.includes(`.${cls}`));
 
     const handleConvertToClass = (declarations: Record<string, string>) => {
         const id = () => Math.random().toString(36).slice(2, 9);
@@ -672,16 +669,8 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                         <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                             {isRaw ? t('svgEditor.applyClass') : t('svgEditor.localOverride')}
                         </label>
-                        {/* 4. Apply class / Define buttons */}
+                        {/* 4. Apply class (framework classes are fixed; no class definition here) */}
                         <div className="flex items-center gap-1">
-                            <button
-                                onClick={() => setIsEditModalOpen(true)}
-                                className="flex items-center gap-1 text-xs text-slate-500 hover:text-violet-600 hover:bg-violet-50 px-2 py-1 rounded transition-colors border border-transparent hover:border-violet-200"
-                                title={t('svgEditor.defineNewClass')}
-                            >
-                                <Plus size={10} aria-hidden="true" />
-                                {t('svgEditor.define')}
-                            </button>
                             <button
                                 onClick={() => setIsPickerOpen(true)}
                                 className="flex items-center gap-1 text-xs text-violet-600 hover:text-violet-800 hover:bg-violet-50 px-2 py-1 rounded transition-colors border border-violet-200"
@@ -743,7 +732,6 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                                     onUncite={() => handleUncite(cls)}
                                     onRestore={() => handleRestore(cls)}
                                     onOverrideChange={(prop, val) => handleOverrideChange(cls, prop, val)}
-                                    onEditDefinition={definitionOf(cls) ? () => { setEditingStyle(definitionOf(cls)!); setIsEditModalOpen(true); } : undefined}
                                 />
                             );
                         })

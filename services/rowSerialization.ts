@@ -41,6 +41,11 @@ export function sanitizeRow(input: unknown): RowData {
     fallback(key, row[key] === undefined || (typeof row[key] === 'number' && Number.isFinite(row[key])), undefined);
   }
   fallback('phaseExecutions', row.phaseExecutions === undefined || Array.isArray(row.phaseExecutions), undefined);
+  fallback('promptStale', row.promptStale === undefined || typeof row.promptStale === 'boolean', undefined);
+  fallback('imageRequest', row.imageRequest === undefined || (isObject(row.imageRequest)
+    && typeof row.imageRequest.prompt === 'string' && typeof row.imageRequest.createdAt === 'string'
+    && ['undefined', 'string'].includes(typeof row.imageRequest.instructions)
+    && (row.imageRequest.colors === undefined || Array.isArray(row.imageRequest.colors))), undefined);
   if (row.interventionLog !== undefined) {
     const log = row.interventionLog;
     if (!isObject(log) || !Array.isArray(log.sessions)) {

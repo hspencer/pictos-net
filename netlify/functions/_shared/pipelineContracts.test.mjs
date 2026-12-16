@@ -191,7 +191,7 @@ test('actual spatial route sends full NLU through a forced tool and records dist
   assert.equal(calls, 1);
   assert.equal(evidence.length, 1);
   assert.equal(evidence[0].phase, 2);
-  assert.equal(evidence[0].promptVersion, 'spatial-regeneration-0.1.0');
+  assert.equal(evidence[0].promptVersion, 'spatial-regeneration-0.2.0');
   assert.equal(evidence[0].outputHash, createHash('sha256').update(canonicalJson({ elements, prompt })).digest('hex'));
   assert.deepEqual(elements, original);
 });

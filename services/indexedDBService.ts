@@ -18,14 +18,16 @@
  *   backup) overwrote and deleted each other's SVGs. Entries are copied; the
  *   legacy store is kept untouched as a rollback source.
  *
- * localStorage is used only for config (pictonet_v19_config).
+ * Row metadata lives in library_rows (one record per library); localStorage keeps
+ * the library index, config, sequences and boards.
  */
 
 const DB_NAME = 'pictonet_storage';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 const STORE_ROWS = 'rows';
 const STORE_BITMAPS = 'bitmaps';
 const STORE_SVGS = 'svgs_by_library';
+const STORE_LIBRARY_ROWS = 'library_rows'; // one record per library: { libraryId, rows }
 const LEGACY_STORE_SVGS = 'svgs';
 
 interface BitmapEntry {
@@ -141,6 +143,11 @@ export const initDB = (): Promise<IDBDatabase> => {
 
       // ── Fresh stores (new database or missing stores) ─────────────────────
 
+      // v8: row metadata moves out of localStorage (5 MB cap shared by every library)
+      if (!db.objectStoreNames.contains(STORE_LIBRARY_ROWS)) {
+        db.createObjectStore(STORE_LIBRARY_ROWS, { keyPath: 'libraryId' });
+      }
+
       if (!db.objectStoreNames.contains(STORE_ROWS)) {
         const store = db.createObjectStore(STORE_ROWS, { keyPath: 'id' });
         store.createIndex('timestamp', 'timestamp', { unique: false });
@@ -148,6 +155,33 @@ export const initDB = (): Promise<IDBDatabase> => {
     };
   });
 };
+
+// ─── Library rows (metadata, no binaries) ────────────────────────────────────
+
+const libraryRowsTx = async <T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest | void): Promise<T> => {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_LIBRARY_ROWS], mode);
+    const req = run(tx.objectStore(STORE_LIBRARY_ROWS));
+    tx.oncomplete = () => resolve((req ? req.result : undefined) as T);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+};
+
+export const getAllLibraryRows = async (): Promise<Map<string, object[]>> => {
+  const records = await libraryRowsTx<{ libraryId: string; rows: object[] }[]>('readonly', s => s.getAll());
+  return new Map((records || []).map(r => [r.libraryId, r.rows]));
+};
+
+export const getLibraryRows = async (libraryId: string): Promise<object[] | undefined> =>
+  (await libraryRowsTx<{ rows: object[] } | undefined>('readonly', s => s.get(libraryId)))?.rows;
+
+export const putLibraryRows = (libraryId: string, rows: object[]): Promise<void> =>
+  libraryRowsTx('readwrite', s => s.put({ libraryId, rows }));
+
+export const deleteLibraryRows = (libraryId: string): Promise<void> =>
+  libraryRowsTx('readwrite', s => s.delete(libraryId));
 
 // ─── Rows ────────────────────────────────────────────────────────────────────
 
@@ -266,6 +300,8 @@ export const saveBitmapsBatch = async (entries: { id: string; bitmap: string; li
       store.put({ id, bitmap, timestamp: now, libraryId } as BitmapEntry);
     });
     transaction.oncomplete = () => resolve();
+    // A full disk aborts at commit without an error event; openLibrary waits on this promise.
+    transaction.onabort = () => reject(transaction.error);
     transaction.onerror = () => reject(transaction.error);
   });
 };

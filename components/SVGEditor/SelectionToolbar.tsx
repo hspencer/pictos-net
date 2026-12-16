@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import {
     Group, Ungroup, Paintbrush, Trash2, Copy,
-    ArrowUp, ArrowDown, Plus, Minus, Spline, X, MousePointer2, Sparkles,
+    ArrowUp, ArrowDown, Plus, Minus, Spline, X, MousePointer2, Sparkles, Eraser, Scissors, Keyboard,
 } from 'lucide-react';
 import { useSVGEditorStore } from '../../stores/svgEditorStore';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -74,7 +74,7 @@ const RIGHT_PANEL = 320;
 const ToolbarStylePicker: React.FC<{
     isOpen: boolean;
     onClose: () => void;
-    elementId: string;
+    elementId: string | string[];
     currentClasses: string[];
 }> = ({ isOpen, onClose, elementId, currentClasses }) => {
     const styleDefinitions = useSVGEditorStore(state => state.styleDefinitions);
@@ -94,18 +94,25 @@ const ToolbarStylePicker: React.FC<{
 const PathEditToolbar: React.FC = () => {
     const { t } = useTranslation();
     const exitPathEditMode = useSVGEditorStore(state => state.exitPathEditMode);
-    const selectedNodeIndex = useSVGEditorStore(state => state.selectedNodeIndex);
+    const selectedCount = useSVGEditorStore(state => state.selectedNodeIndices.length);
+    const explodePath = useSVGEditorStore(state => state.explodePath);
+    const cutPathAtNodes = useSVGEditorStore(state => state.cutPathAtNodes);
+    const optimizePath = useSVGEditorStore(state => state.optimizePath);
+    const [notice, setNotice] = useState<string | null>(null);
     const pathEditTool = useSVGEditorStore(state => state.pathEditTool);
     const setPathEditTool = useSVGEditorStore(state => state.setPathEditTool);
     const toggleNodeSmooth = useSVGEditorStore(state => state.toggleNodeSmooth);
     const applySimplifyOperation = useSVGEditorStore(state => state.applySimplifyOperation);
     const pathEditMode = useSVGEditorStore(state => state.pathEditMode);
 
+    const say = (message: string) => {
+        setNotice(message);
+        window.setTimeout(() => setNotice(m => (m === message ? null : m)), 2500);
+    };
+
     const handleSimplify = () => {
         const result = applySimplifyOperation();
-        if (!result.ok && result.reason) {
-            console.warn('[simplify]', result.reason);
-        }
+        say(result.saved > 0 ? t('svgEditor.optimizeDone', { count: String(result.saved) }) : t('svgEditor.simplifyNothing'));
     };
 
     // Simplify only meaningful for path-like editable elements.
@@ -114,8 +121,8 @@ const PathEditToolbar: React.FC = () => {
         || pathEditMode?.elementType === 'polyline';
 
     const centerX = LEFT_PANEL + (window.innerWidth - LEFT_PANEL - RIGHT_PANEL) / 2;
-    const btnClass = "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-violet-800 rounded transition-colors";
-    const activeBtnClass = "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-amber-900 bg-amber-400 rounded transition-colors";
+    const btnClass = "flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium text-white hover:bg-violet-800 rounded transition-colors";
+    const activeBtnClass = "flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium text-amber-900 bg-amber-400 rounded transition-colors";
 
     return (
         <div
@@ -125,7 +132,7 @@ const PathEditToolbar: React.FC = () => {
             style={{ top: 76, left: centerX, transform: 'translateX(-50%)' }}
             onKeyDown={handleToolbarKeyDown}
         >
-            <span className="text-xs font-mono text-violet-300 px-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-violet-300 px-2 whitespace-nowrap">
                 {t('svgEditor.nodeEditMode')}
             </span>
 
@@ -168,7 +175,7 @@ const PathEditToolbar: React.FC = () => {
 
             <button
                 onClick={toggleNodeSmooth}
-                disabled={selectedNodeIndex == null}
+                disabled={selectedCount === 0 || pathEditMode?.elementType !== 'path'}
                 className={`${btnClass} disabled:opacity-40 disabled:cursor-not-allowed`}
                 title={t('svgEditor.toggleSmooth')}
                 data-toolbar-item
@@ -193,7 +200,53 @@ const PathEditToolbar: React.FC = () => {
                 {t('svgEditor.simplify')}
             </button>
 
+            <button
+                onClick={() => say(t('svgEditor.optimizeDone', { count: String(optimizePath()) }))}
+                disabled={!simplifyEnabled}
+                className={`${btnClass} disabled:opacity-40 disabled:cursor-not-allowed`}
+                title={t('svgEditor.optimizeTooltip')}
+                data-toolbar-item
+                tabIndex={-1}
+            >
+                <Eraser size={13} aria-hidden="true" />
+                {t('svgEditor.optimize')}
+            </button>
+
             <div className="w-px h-5 bg-violet-600" />
+
+            <button
+                onClick={() => { const n = cutPathAtNodes(); say(n ? t('svgEditor.piecesDone', { count: String(n) }) : t('svgEditor.cutNeedsNodes')); }}
+                disabled={selectedCount === 0 || pathEditMode?.elementType !== 'path'}
+                className={`${btnClass} disabled:opacity-40 disabled:cursor-not-allowed`}
+                title={t('svgEditor.cutTooltip')}
+                data-toolbar-item
+                tabIndex={-1}
+            >
+                <Scissors size={13} aria-hidden="true" />
+                {t('svgEditor.cut')}
+            </button>
+
+            <button
+                onClick={() => { const n = explodePath(); say(n ? t('svgEditor.piecesDone', { count: String(n) }) : t('svgEditor.explodeNothing')); }}
+                disabled={pathEditMode?.elementType !== 'path'}
+                className={`${btnClass} disabled:opacity-40 disabled:cursor-not-allowed`}
+                title={t('svgEditor.explodeTooltip')}
+                data-toolbar-item
+                tabIndex={-1}
+            >
+                <Ungroup size={13} aria-hidden="true" />
+                {t('svgEditor.explode')}
+            </button>
+
+            {notice && (
+                <span role="status" className="text-xs text-violet-200 px-2 whitespace-nowrap">{notice}</span>
+            )}
+
+            <div className="w-px h-5 bg-violet-600" />
+
+            <span className="text-violet-300 px-1 cursor-help" title={t('svgEditor.nodeShortcuts')} aria-label={t('svgEditor.nodeShortcuts')}>
+                <Keyboard size={14} aria-hidden="true" />
+            </span>
 
             <button
                 onClick={exitPathEditMode}
@@ -494,12 +547,12 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
             </div>
 
             {/* StylePickerModal — outside toolbar div for proper z-index layering */}
-            {singleId && (
+            {allIds.length > 0 && (
                 <ToolbarStylePicker
                     isOpen={isPickerOpen}
                     onClose={() => setIsPickerOpen(false)}
-                    elementId={singleId}
-                    currentClasses={getCurrentClasses(singleId)}
+                    elementId={allIds.length === 1 ? allIds[0] : allIds}
+                    currentClasses={getCurrentClasses(allIds[0])}
                 />
             )}
         </>

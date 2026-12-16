@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Mic, Square, RefreshCw } from 'lucide-react';
-import { BoardCell, FitzgeraldColor, RowData } from '../types';
+import { BoardCell, FitzgeraldColor, RowData, FITZGERALD_BG } from '../types';
 import { useTranslation } from '../hooks/useTranslation';
 import { createPlayableAudioUrl, revokePlayableAudioUrl } from '../services/audioPlayback';
 import { validBitmap, validDownstreamSvg } from '../utils/rowArtifacts';
@@ -12,22 +12,26 @@ interface CellEditorProps {
   allCells: BoardCell[];
   onUpdateCell: (patch: Partial<BoardCell>) => void;
   onUpdateRowAudio: (rowId: string, audio: string | undefined) => void;
+  /** Creates a library row from an utterance, starts its pipeline, returns its id. */
+  onGeneratePictogram?: (utterance: string) => string;
   onClose: () => void;
 }
 
-const FITZGERALD_COLORS: { key: FitzgeraldColor; bg: string; labelKey: string }[] = [
-  { key: 'amarillo', bg: '#FEF08A', labelKey: 'board.colorPeople' },
-  { key: 'verde',    bg: '#BBF7D0', labelKey: 'board.colorVerbs' },
-  { key: 'azul',     bg: '#BFDBFE', labelKey: 'board.colorAdjectives' },
-  { key: 'naranja',  bg: '#FED7AA', labelKey: 'board.colorNouns' },
-  { key: 'rosa',     bg: '#FBCFE8', labelKey: 'board.colorFunctional' },
-  { key: 'morado',   bg: '#DDD6FE', labelKey: 'board.colorSocial' },
-  { key: 'gris',     bg: '#E2E8F0', labelKey: 'board.colorSystem' },
+const FITZGERALD_COLORS: { key: FitzgeraldColor; labelKey: string }[] = [
+  { key: 'amarillo', labelKey: 'board.colorPeople' },
+  { key: 'verde',    labelKey: 'board.colorVerbs' },
+  { key: 'azul',     labelKey: 'board.colorAdjectives' },
+  { key: 'naranja',  labelKey: 'board.colorNouns' },
+  { key: 'rosa',     labelKey: 'board.colorFunctional' },
+  { key: 'morado',   labelKey: 'board.colorSocial' },
+  { key: 'rojo',     labelKey: 'board.colorNegation' },
+  { key: 'cafe',     labelKey: 'board.colorAdverbs' },
+  { key: 'gris',     labelKey: 'board.colorSystem' },
 ];
 
 type RecordState = 'idle' | 'requesting' | 'countdown' | 'recording';
 
-export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudio, onClose }: CellEditorProps) {
+export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudio, onGeneratePictogram, onClose }: CellEditorProps) {
   const { t } = useTranslation();
   const linkedRow = rows.find(r => r.id === cell.rowId) ?? null;
 
@@ -79,6 +83,16 @@ export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudi
         normalize(r.UTTERANCE).includes(normalize(query))
       ).slice(0, 8)
     : [];
+
+  // Offer a new pictogram when the text names none in the library.
+  const newUtterance = query.trim();
+  const canGenerate = !!onGeneratePictogram && !!newUtterance
+    && !rows.some(r => normalize(r.UTTERANCE.trim()) === normalize(newUtterance));
+  const generate = () => {
+    if (!canGenerate) return;
+    onUpdateCell({ rowId: onGeneratePictogram!(newUtterance) });
+    setShowSuggestions(false);
+  };
 
   // How many other cells (in any board) reference the same row
   const sharedCount = linkedRow
@@ -202,7 +216,7 @@ export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudi
         <div>
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">{t('board.colorLabel')}</p>
           <div className="grid grid-cols-3 gap-2">
-            {FITZGERALD_COLORS.map(({ key, bg, labelKey }) => (
+            {FITZGERALD_COLORS.map(({ key, labelKey }) => (
               <button
                 key={key}
                 onClick={() => onUpdateCell({ color: key })}
@@ -211,7 +225,7 @@ export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudi
                 className={`rounded-lg h-10 transition-all border-2 ${
                   cell.color === key ? 'border-slate-700 scale-105 shadow-sm' : 'border-transparent hover:border-slate-300'
                 }`}
-                style={{ backgroundColor: bg }}
+                style={{ backgroundColor: FITZGERALD_BG[key] }}
               />
             ))}
           </div>
@@ -229,6 +243,7 @@ export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudi
               onChange={e => { setQuery(e.target.value); openDropdown(); }}
               onFocus={openDropdown}
               onBlur={() => setShowSuggestions(false)}
+              onKeyDown={e => { if (e.key === 'Enter' && suggestions.length === 0) generate(); }}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-400"
             />
             {showSuggestions && suggestions.length > 0 && dropdownPos && (
@@ -261,6 +276,17 @@ export function CellEditor({ cell, rows, allCells, onUpdateCell, onUpdateRowAudi
               </div>
             )}
           </div>
+
+          {canGenerate && (
+            <button
+              type="button"
+              onClick={generate}
+              title={t('board.generateNewTitle')}
+              className="mt-2 w-full px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold text-left truncate transition-colors"
+            >
+              {t('board.generateNew', { utterance: newUtterance })}
+            </button>
+          )}
 
           {linkedRow && (
             <div className="mt-2 flex items-center gap-2">

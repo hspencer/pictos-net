@@ -7,7 +7,7 @@
 
 import { GlobalConfig, VisualElement, Phase3Result, GenerationModel } from "../types";
 import { callGemini } from "./aiClient";
-import { composeGeminiImagePrompt } from "../netlify/functions/_shared/imagePrompts.js";
+import { composeGeminiImagePrompt, imageRequestOf } from "../netlify/functions/_shared/imagePrompts.js";
 
 type LogFn = (type: 'info' | 'error' | 'success', msg: string) => void;
 
@@ -36,7 +36,7 @@ export const composeGeminiPrompt = (
 export const generateImage = async (
     elements: VisualElement[],
     prompt: string,
-    row: { UTTERANCE: string; NLU?: any },
+    row: { UTTERANCE: string; NLU?: any; promptStale?: boolean },
     config: GlobalConfig,
     onLog?: LogFn,
 ): Promise<Phase3Result> => {
@@ -55,5 +55,5 @@ export const generateImage = async (
         throw new Error('Gemini no devolvió imagen');
     }
     onLog?.('success', '[PRODUCIR] Imagen bitmap recibida de Gemini');
-    return { bitmap: response.bitmap, generationModel: model };
+    return { bitmap: response.bitmap, generationModel: model, imageRequest: imageRequestOf({ prompt: fullPrompt }, row) };
 };

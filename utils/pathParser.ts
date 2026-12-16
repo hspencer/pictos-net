@@ -218,24 +218,48 @@ function areCollinear(a: Point, center: Point, b: Point, tolerance = 0.05): bool
     return Math.abs(cross / len) < tolerance;
 }
 
-function classifyAnchor(node: ParsedNode, prevAnchor?: Point): NodeKind {
-    if (!node.cp1 && !node.cp2) return 'anchor-corner';
+/** Bezier handle arriving at anchor i (node i's cp2), if any. */
+export function inHandle(nodes: ParsedNode[], i: number): Point | undefined {
+    const n = nodes[i];
+    return n && (n.command === 'C' || n.command === 'Q') ? n.cp2 : undefined;
+}
 
-    // Has at least one control point — determine smooth vs asymmetric
-    const cp1 = node.cp1 ?? node.anchor;
-    const cp2 = node.cp2 ?? node.anchor;
-    const anchor = node.anchor;
+/** Bezier handle leaving anchor i (node i+1's cp1), if any. */
+export function outHandle(nodes: ParsedNode[], i: number): Point | undefined {
+    const n = nodes[i + 1];
+    return n && (n.command === 'C' || n.command === 'Q') ? n.cp1 : undefined;
+}
 
-    // For smooth: handles must be collinear through the anchor and roughly equidistant
-    const d1 = dist(cp1, anchor);
-    const d2 = dist(cp2, anchor);
-
-    if (d1 < 1e-6 && d2 < 1e-6) return 'anchor-corner';
-
-    const collinear = areCollinear(cp1, anchor, cp2);
-    const equidist = Math.abs(d1 - d2) < Math.max(d1, d2) * 0.3;
-
-    return (collinear && equidist) ? 'anchor-smooth' : 'anchor-asymm';
+/**
+ * Kind of each anchor from the two handles that actually meet at it: the
+ * incoming one (cp2 of the node) and the outgoing one (cp1 of the next node).
+ * Smooth = both present and pointing in opposite directions.
+ */
+export function classifyAnchors(nodes: ParsedNode[]): ParsedNode[] {
+    // In a closed subpath whose last anchor sits on its start, that pair is one
+    // point: the start borrows the last segment's in-handle, the last the start's out-handle.
+    const twin = new Map<number, number>();
+    for (let i = 0, start = -1; i < nodes.length; i++) {
+        if (nodes[i].command === 'M') start = i;
+        if (nodes[i].command === 'Z' && start >= 0 && i - 1 > start && dist(nodes[i - 1].anchor, nodes[start].anchor) < 1e-6) {
+            twin.set(start, i - 1);
+            twin.set(i - 1, start);
+        }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (n.command === 'Z') { n.kind = 'anchor-close'; continue; }
+        const a = n.anchor;
+        const t = twin.get(i);
+        const hin = inHandle(nodes, t !== undefined && n.command === 'M' ? t : i);
+        const hout = outHandle(nodes, t !== undefined && n.command !== 'M' ? t : i);
+        const live = (h?: Point) => h && dist(h, a) > 1e-6 ? h : undefined;
+        const p = live(hin), q = live(hout);
+        if (!p && !q) { n.kind = 'anchor-corner'; continue; }
+        n.kind = p && q && areCollinear(p, a, q) && ((p.x - a.x) * (q.x - a.x) + (p.y - a.y) * (q.y - a.y)) < 0
+            ? 'anchor-smooth' : 'anchor-asymm';
+    }
+    return nodes;
 }
 
 // ── Main parser ──────────────────────────────────────────────────────────────
@@ -261,15 +285,11 @@ export function parsePathToNodes(d: string): ParsedNode[] {
             const cp1: Point = { x: args[0], y: args[1] };
             const cp2: Point = { x: args[2], y: args[3] };
             const anchor: Point = { x: args[4], y: args[5] };
-            const node: ParsedNode = { index: idx++, command: 'C', anchor, cp1, cp2, kind: 'anchor-corner' };
-            node.kind = classifyAnchor(node);
-            nodes.push(node);
+            nodes.push({ index: idx++, command: 'C', anchor, cp1, cp2, kind: 'anchor-corner' });
         } else if (command === 'Q') {
             const cp: Point = { x: args[0], y: args[1] };
             const anchor: Point = { x: args[2], y: args[3] };
-            const node: ParsedNode = { index: idx++, command: 'Q', anchor, cp1: cp, cp2: cp, kind: 'anchor-corner' };
-            node.kind = classifyAnchor(node);
-            nodes.push(node);
+            nodes.push({ index: idx++, command: 'Q', anchor, cp1: cp, cp2: cp, kind: 'anchor-corner' });
         } else if (command === 'A') {
             const anchor: Point = { x: args[5], y: args[6] };
             nodes.push({
@@ -294,7 +314,7 @@ export function parsePathToNodes(d: string): ParsedNode[] {
         }
     }
 
-    return nodes;
+    return classifyAnchors(nodes);
 }
 
 // ── Serializer ───────────────────────────────────────────────────────────────
