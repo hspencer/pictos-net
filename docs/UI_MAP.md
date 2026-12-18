@@ -39,8 +39,9 @@
     │       │       ├── Mis secuencias / Mis tableros
     │       │       ├── contador de elementos
     │       │       ├── Importar frases / Importar librería
-    │       │       ├── Exportar librería / Exportar frases
+    │       │       ├── Exportar librería (.json)
     │       │       ├── Descargar imprimibles (PDF) / Descargar pictogramas (ZIP)
+    │       │       ├── Compartir librería con la comunidad
     │       │       ├── Generación por lotes  [botón o chip de progreso]
     │       │       └── Borrar todo
     │       ├── #console-btn

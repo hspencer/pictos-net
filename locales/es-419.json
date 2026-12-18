@@ -367,7 +367,6 @@
     "importPhrases": "Importar frases (.txt)",
     "importLibrary": "Importar librería (.json)",
     "exportLibrary": "Exportar librería (.json)",
-    "exportPhrases": "Exportar frases (.txt)",
     "exportPictograms": "Exportar pictogramas ({count})",
     "close": "Cerrar",
     "options": "Opciones",
@@ -377,7 +376,7 @@
     "elements": "elementos",
     "mySequences": "Mis secuencias",
     "myBoards": "Mis tableros",
-    "downloadPictogramas": "Descargar pictogramas ({count})",
+    "downloadPictogramas": "Descargar pictogramas (.zip, {count})",
     "downloadPrintables": "Descargar imprimibles",
     "createLibrary": "Crear nueva librería",
     "backupLibraries": "Respaldar librerías",
@@ -387,7 +386,8 @@
     "renameLibrary": "Renombrar",
     "deleteLibrary": "Eliminar",
     "deleteLibraryConfirm": "¿Eliminar «{name}»? Se borrarán todos los pictogramas e imágenes generadas. Esta acción no se puede deshacer.",
-    "hideTemplate": "Ocultar ejemplo"
+    "hideTemplate": "Ocultar ejemplo",
+    "shareLibrary": "Compartir librería con la comunidad"
   },
   "a11y": {
     "skipToMain": "Saltar al contenido principal",
@@ -500,8 +500,7 @@
     "cascadeStoppedAtStep": "[CASCADA] Detenida por usuario en paso {step}",
     "cascadeComplete": "[CASCADA] Pipeline completo en {duration}s total para \"{utterance}\"",
     "cascadeFailed": "[CASCADA] Fallo en paso {step}: {error}",
-    "libraryImportWarning": "Advertencia: Al cargar una librería, se REEMPLAZARÁN todos los pictogramas actuales y la configuración (nombre, prompt, geolocalización, etc.). ¿Deseas continuar?",
-    "exportPhrasesSuccess": "Exportadas {count} frases a un archivo de texto."
+    "libraryImportWarning": "Advertencia: Al cargar una librería, se REEMPLAZARÁN todos los pictogramas actuales y la configuración (nombre, prompt, geolocalización, etc.). ¿Deseas continuar?"
   },
   "status": {
     "idle": "Inactivo",
@@ -1103,5 +1102,68 @@
     "reimport": "Reimportar bitmap editado (mismo tamaño)",
     "sizeMismatch": "La imagen editada debe medir {expected} px y mide {got} px. Guárdala sin cambiar el tamaño.",
     "readError": "No se pudo leer la imagen. Usa PNG, JPEG o WebP."
+  },
+  "communityShare": {
+    "title": "Compartir librería con la comunidad",
+    "implies": {
+      "title": "Qué implica compartirla",
+      "public": "La librería se publica en el catálogo comunitario {catalogue}, a la vista de todo el mundo.",
+      "use": "Cualquier persona podrá verla, descargarla y usar sus pictogramas según la licencia que elijas.",
+      "training": "Podrá usarse para entrenar un modelo de pesos abiertos que genere pictogramas, disponible para todos.",
+      "withdraw": "Una vez publicada, solo la administración del catálogo puede retirarla."
+    },
+    "checklist": "Antes de compartir",
+    "ok": "Completo",
+    "missing": "Falta",
+    "fix": "Completar",
+    "review": "Revisar",
+    "changeLicence": "Cambiar la licencia",
+    "items": {
+      "name": "Nombre de la librería",
+      "nameMissing": "Ponle un nombre propio: no el texto de ejemplo ni un nombre automático con «(copia)» o «(importada)».",
+      "credits": "Créditos",
+      "creditsMissing": "Indica quiénes hicieron la librería, para que se reconozca su autoría.",
+      "licence": "Licencia",
+      "licenceMissing": "Esta licencia no permite compartirla con la comunidad (más abajo se explica por qué).",
+      "language": "Idioma",
+      "languageMissing": "Indica el idioma de las frases.",
+      "place": "Lugar",
+      "placeMissing": "Elige la ciudad desde el buscador del contexto geolingüístico.",
+      "context": "Contexto de uso",
+      "contextMissing": "Describe para qué y para quién es esta librería.",
+      "phrases": "Frases",
+      "phrasesMissing": "Hay pictogramas sin frase.",
+      "images": "Pictogramas con imagen",
+      "imagesMissing": "Ningún pictograma tiene imagen todavía.",
+      "imagesDetail": "Se compartirán {shared} de {total}. Los que no tienen imagen siguen en tu librería y en las descargas, pero no se comparten."
+    },
+    "parts": "La librería supera el límite del catálogo, así que se publicará en {count} partes de hasta {max} pictogramas.",
+    "partName": "{name} (parte {n} de {total})",
+    "licence": {
+      "copyright": {
+        "title": "Una librería con todos los derechos reservados no se puede compartir",
+        "why": "«© Copyright» significa que nadie más puede usar, copiar ni adaptar estos pictogramas sin pedir permiso. Compartir con la comunidad es justo lo contrario: que otras personas puedan usarlos en sus tableros y materiales, y que ayuden a entrenar un modelo abierto que genere pictogramas para todos."
+      },
+      "nc": {
+        "title": "Una licencia NoComercial no se puede compartir con la comunidad",
+        "why": "La licencia NoComercial impide cualquier uso con fines comerciales. El modelo que se entrenará con estas librerías será de pesos abiertos, y cualquiera podrá usarlo, también un centro de terapia, una editorial o una aplicación de pago. Por eso no podemos garantizar que el uso de tus pictogramas respete esa condición."
+      },
+      "accepted": "Para compartirla, elige una de estas licencias:",
+      "cc0": "CC0: cualquiera puede usar los pictogramas, sin condiciones.",
+      "ccBy": "CC BY: cualquiera puede usarlos, citando tu autoría.",
+      "ccBySa": "CC BY-SA: cualquiera puede usarlos, citando tu autoría y compartiendo lo que haga con ellos bajo la misma licencia.",
+      "rightsHolder": "Solo quien tiene los derechos de los pictogramas puede cambiar su licencia. Si esta librería se basa en la obra de otra persona, su licencia se mantiene.",
+      "private": "Si necesitas mantener la restricción comercial, puedes exportar la librería y compartir el archivo por tu cuenta."
+    },
+    "personalData": "Revisé que las frases y el contexto de uso no contengan datos personales, como nombres reales de personas usuarias.",
+    "terms": "Acepto que esta librería se use para entrenar un modelo de pesos abiertos que genere pictogramas (términos {version}).",
+    "send": "Compartir",
+    "sending": "Esperando a {catalogue}… Revisa y publica en la pestaña que se abrió ({done} de {total} partes publicadas).",
+    "unavailable": "{catalogue} todavía no puede recibir librerías desde PICTOS. Mientras tanto, puedes exportar la librería y subir el archivo en el catálogo.",
+    "done": {
+      "title": "La librería se compartió con la comunidad.",
+      "where": "Puedes encontrarla en",
+      "evaluate": "Desde el catálogo cualquiera puede abrirla en PICTOS o evaluarla en PICTOS Index."
+    }
   }
 }

@@ -9,7 +9,7 @@ import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import ReactDOM from 'react-dom';
 import JSZip from 'jszip';
 import {
-  Upload, Download, Trash2, Terminal, RefreshCw, ChevronDown,
+  Upload, Download, Users, Trash2, Terminal, RefreshCw, ChevronDown,
   Play, BookOpen, Search, FileDown, Square, Settings,
   X, Code, Plus, FileText, Maximize, Copy, BrainCircuit, PlusCircle, CornerDownRight, Image as ImageIcon,
   Library, ScreenShare, Globe, HelpCircle, ExternalLink, GripVertical, Edit,
@@ -36,6 +36,7 @@ import { useDialogA11y } from './hooks/useDialogA11y';
 import type { Locale } from './locales';
 import { SVGGenerator } from './components/SVGGenerator';
 import { BTN_PRIMARY, BTN_SECONDARY } from './components/ui/classes';
+import ShareLibraryModal from './components/ShareLibraryModal';
 import useSVGLibrary from './hooks/useSVGLibrary';
 import { GeoAutocomplete } from './components/GeoAutocomplete';
 import * as IndexedDBService from './services/indexedDBService';
@@ -365,6 +366,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [showConsole, setShowConsole] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [basicConfigOpen, setBasicConfigOpen] = useState(true);
   const [showLibraryMenu, setShowLibraryMenu] = useState(false);
   const [showParticipateModal, setShowParticipateModal] = useState(false);
@@ -1252,20 +1254,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     a.click();
     URL.revokeObjectURL(url);
     addLog('success', t('messages.exportSuccess'));
-  };
-
-  /** Export all utterances as plain text, one phrase per line — the mirror of Importar frases (.txt). */
-  const exportPhrases = () => {
-    const phrases = rows.map(r => (r.UTTERANCE ?? '').trim()).filter(Boolean);
-    const blob = new Blob([phrases.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const safeFilename = config.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'pictonet';
-    a.download = `${safeFilename}_frases.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-    addLog('success', t('messages.exportPhrasesSuccess', { count: phrases.length }));
   };
 
   const handleImportProject = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2733,16 +2721,17 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     };
   }, []);
 
-  const pictoDownloadCount = rows.filter(r => r.bitmap || r.rawSvg || r.structuredSvg).length;
+  const pictoDownloadCount = rows.filter(r => validBitmap(r) || validRawSvg(r) || validStructuredSvg(r)).length;
 
   const handleDownloadPictogramasZip = useCallback(async () => {
     const zip = new JSZip();
     rows.forEach(row => {
       const safe = sanitizeFilename(row.UTTERANCE) || row.id;
-      if (row.bitmap) {
-        zip.file(`${safe}.png`, row.bitmap.split(',')[1], { base64: true });
+      const bitmap = validBitmap(row);
+      if (bitmap) {
+        zip.file(`${safe}.${bitmap.startsWith('data:image/jpeg') ? 'jpg' : 'png'}`, bitmap.split(',')[1], { base64: true });
       }
-      const svg = row.structuredSvg || row.rawSvg;
+      const svg = validStructuredSvg(row) || validRawSvg(row);
       if (svg) zip.file(`${safe}.svg`, svg);
     });
     const blob = await zip.generateAsync({ type: 'blob' });
@@ -4137,6 +4126,26 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         document.body
       )}
 
+      {showShareModal && activeLibraryId && (
+        <ShareLibraryModal
+          config={config}
+          rows={rows}
+          onClose={() => setShowShareModal(false)}
+          onFixField={field => {
+            setShowShareModal(false);
+            setBasicConfigOpen(true);
+            setConfig(prev => ({ ...prev, advancedConfigOpen: false }));
+            setShowConfig(true);
+            window.setTimeout(() => {
+              const el = document.getElementById(field);
+              el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              (el?.querySelector('input, textarea, select') as HTMLElement | null)?.focus();
+            }, 250);
+          }}
+          onShared={urls => libraryService.updateLibraryMeta(activeLibraryId, { sharedUrls: urls, sharedAt: new Date().toISOString() })}
+        />
+      )}
+
       {/* Library Dropdown Portal */}
       {showLibraryMenu && ReactDOM.createPortal(
         <>
@@ -4188,14 +4197,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
               disabled={rows.length === 0}
               className="w-full text-left px-4 py-3 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Download size={14} className="text-slate-500" /> {t('actions.exportLibrary')}
-            </button>
-            <button
-              onClick={() => { exportPhrases(); setShowLibraryMenu(false); }}
-              disabled={rows.length === 0}
-              className="w-full text-left px-4 py-3 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Download size={14} className="text-violet-950" /> {t('actions.exportPhrases')}
+              <Download size={14} className="text-violet-950" /> {t('actions.exportLibrary')}
             </button>
             <button
               onClick={() => { handleExportPdf(); setShowLibraryMenu(false); }}
@@ -4210,6 +4212,14 @@ const App: React.FC<AppProps> = ({ authUser }) => {
               className="w-full text-left px-4 py-3 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Download size={14} className="text-emerald-600" /> {t('actions.downloadPictogramas', { count: pictoDownloadCount })}
+            </button>
+            <div className="border-t border-slate-100 my-1"></div>
+            <button
+              onClick={() => { setShowShareModal(true); setShowLibraryMenu(false); }}
+              disabled={rows.length === 0}
+              className="w-full text-left px-4 py-3 text-xs font-bold text-violet-950 hover:bg-violet-50 flex items-center gap-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Users size={14} className="text-violet-700" /> {t('actions.shareLibrary')}
             </button>
             <div className="border-t border-slate-100 my-1"></div>
             {/* Batch generation: progress chip while a job runs, button when idle. */}

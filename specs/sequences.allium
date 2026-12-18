@@ -357,9 +357,10 @@ surface LibraryMenu {
     @guidance
         -- The open library's dropdown: Configurar librería, Mis secuencias,
         -- Mis tableros, the pictogram count, Importar frases, Importar
-        -- librería (.json), Exportar librería (.json), Exportar frases
-        -- (.txt), Descargar imprimibles (pdf-export.allium), Descargar
-        -- pictogramas (N), then batch generation. The whole-library PDF
+        -- librería (.json), Exportar librería (.json), Descargar
+        -- imprimibles (pdf-export.allium), Descargar pictogramas (.zip, N),
+        -- Compartir librería con la comunidad (community-sharing.allium),
+        -- then batch generation. The whole-library PDF
         -- action is labelled "Descargar imprimibles".
 }
 

@@ -367,7 +367,6 @@
     "importPhrases": "Import phrases (.txt)",
     "importLibrary": "Import library (.json)",
     "exportLibrary": "Export library (.json)",
-    "exportPhrases": "Export phrases (.txt)",
     "exportPictograms": "Export pictograms ({count})",
     "close": "Close",
     "options": "Options",
@@ -377,7 +376,7 @@
     "elements": "elements",
     "mySequences": "My sequences",
     "myBoards": "My boards",
-    "downloadPictogramas": "Download pictograms ({count})",
+    "downloadPictogramas": "Download pictograms (.zip, {count})",
     "downloadPrintables": "Download printables",
     "createLibrary": "Create new library",
     "backupLibraries": "Back up libraries",
@@ -387,7 +386,8 @@
     "renameLibrary": "Rename",
     "deleteLibrary": "Delete",
     "deleteLibraryConfirm": "Delete \"{name}\"? All generated pictograms and images will be deleted. This action cannot be undone.",
-    "hideTemplate": "Hide example"
+    "hideTemplate": "Hide example",
+    "shareLibrary": "Share library with the community"
   },
   "a11y": {
     "skipToMain": "Skip to main content",
@@ -500,8 +500,7 @@
     "cascadeStoppedAtStep": "[CASCADE] Stopped by user at step {step}",
     "cascadeComplete": "[CASCADE] Pipeline complete in {duration}s total for \"{utterance}\"",
     "cascadeFailed": "[CASCADE] Failed at step {step}: {error}",
-    "libraryImportWarning": "Warning: Loading a library will REPLACE all current pictograms and settings (name, prompt, geolocation, etc.). Do you want to continue?",
-    "exportPhrasesSuccess": "Exported {count} phrases to a text file."
+    "libraryImportWarning": "Warning: Loading a library will REPLACE all current pictograms and settings (name, prompt, geolocation, etc.). Do you want to continue?"
   },
   "status": {
     "idle": "Idle",
@@ -1103,5 +1102,68 @@
     "reimport": "Re-import edited bitmap (same size)",
     "sizeMismatch": "The edited image must be {expected} px and is {got} px. Save it without resizing.",
     "readError": "The image could not be read. Use PNG, JPEG or WebP."
+  },
+  "communityShare": {
+    "title": "Share library with the community",
+    "implies": {
+      "title": "What sharing means",
+      "public": "The library is published in the community catalogue {catalogue}, visible to everyone.",
+      "use": "Anyone will be able to view it, download it and use its pictograms under the licence you choose.",
+      "training": "It may be used to train an open-weights model that generates pictograms, available to everyone.",
+      "withdraw": "Once published, only the catalogue administrators can withdraw it."
+    },
+    "checklist": "Before sharing",
+    "ok": "Complete",
+    "missing": "Missing",
+    "fix": "Complete",
+    "review": "Review",
+    "changeLicence": "Change the licence",
+    "items": {
+      "name": "Library name",
+      "nameMissing": "Give it a proper name: not the example text or an automatic name with \"(copy)\" or \"(imported)\".",
+      "credits": "Credits",
+      "creditsMissing": "Say who made the library, so its authorship is recognised.",
+      "licence": "Licence",
+      "licenceMissing": "This licence does not allow sharing with the community (see why below).",
+      "language": "Language",
+      "languageMissing": "Set the language of the phrases.",
+      "place": "Place",
+      "placeMissing": "Choose the city with the search in the geolinguistic context.",
+      "context": "Context of use",
+      "contextMissing": "Describe what this library is for and who it is for.",
+      "phrases": "Phrases",
+      "phrasesMissing": "Some pictograms have no phrase.",
+      "images": "Pictograms with an image",
+      "imagesMissing": "No pictogram has an image yet.",
+      "imagesDetail": "{shared} of {total} will be shared. Those without an image stay in your library and downloads, but are not shared."
+    },
+    "parts": "The library exceeds the catalogue limit, so it will be published in {count} parts of up to {max} pictograms.",
+    "partName": "{name} (part {n} of {total})",
+    "licence": {
+      "copyright": {
+        "title": "A library with all rights reserved cannot be shared",
+        "why": "\"© Copyright\" means nobody else may use, copy or adapt these pictograms without asking. Sharing with the community means the opposite: others can use them in their boards and materials, and they help train an open model that generates pictograms for everyone."
+      },
+      "nc": {
+        "title": "A NonCommercial licence cannot be shared with the community",
+        "why": "The NonCommercial licence forbids any commercial use. The model trained on these libraries will have open weights, and anyone will be able to use it, including a therapy centre, a publisher or a paid app. So we cannot guarantee that the use of your pictograms respects that condition."
+      },
+      "accepted": "To share it, choose one of these licences:",
+      "cc0": "CC0: anyone can use the pictograms, with no conditions.",
+      "ccBy": "CC BY: anyone can use them, crediting you.",
+      "ccBySa": "CC BY-SA: anyone can use them, crediting you and sharing what they make under the same licence.",
+      "rightsHolder": "Only the rights holder of the pictograms can change their licence. If this library is based on someone else's work, its licence stays.",
+      "private": "If you need to keep the commercial restriction, you can export the library and share the file yourself."
+    },
+    "personalData": "I checked that the phrases and the context of use contain no personal data, such as real names of users.",
+    "terms": "I agree that this library may be used to train an open-weights model that generates pictograms (terms {version}).",
+    "send": "Share",
+    "sending": "Waiting for {catalogue}… Review and publish in the tab that opened ({done} of {total} parts published).",
+    "unavailable": "{catalogue} cannot receive libraries from PICTOS yet. Meanwhile, you can export the library and upload the file in the catalogue.",
+    "done": {
+      "title": "The library was shared with the community.",
+      "where": "You can find it at",
+      "evaluate": "From the catalogue anyone can open it in PICTOS or evaluate it in PICTOS Index."
+    }
   }
 }

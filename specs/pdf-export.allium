@@ -216,8 +216,8 @@ surface LibraryMenuPrintables {
 
     @guidance
         -- "Descargar imprimibles" (lucide FileText) in the library menu,
-        -- after Exportar librería (.json) and Exportar frases (.txt) and
-        -- before "Descargar pictogramas (N)". No count in the label.
+        -- after Exportar librería (.json) and before
+        -- "Descargar pictogramas (.zip, N)". No count in the label.
         -- Disabled (40% opacity, not-allowed cursor) when no row has a
         -- valid artifact or an export is in flight.
 }

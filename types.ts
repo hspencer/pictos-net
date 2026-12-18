@@ -591,6 +591,8 @@ export interface LibraryMeta {
   language?: string;
   sourceTemplate?: string;  // filename in /libraries/ — set when loaded from a template card
   sourceUrl?: string;       // catalogue URL — set when opened from librerias.pictos.net
+  sharedUrls?: string[];    // catalogue entries (one per part) — set when shared with the community
+  sharedAt?: string;        // ISO-8601
 }
 
 // ── Sequences ──────────────────────────────────────────────────────────────
