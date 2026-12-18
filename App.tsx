@@ -328,6 +328,30 @@ const RENAMED_TEMPLATES: Record<string, string> = {
   'picmil.json': 'es/pictos-senaletica.json',
 };
 
+// Example libraries retired from the app and published in librerias.pictos.net.
+// Copies in a workspace recovered their bitmaps from the shipped file, which is
+// gone. Keys are every filename and name the template ever had; each entry was
+// checked to carry the very same bitmaps for every row id (2026-12-18). Rows
+// share ids across libraries (Transporte, Pictos Color and Pictos ISO have the
+// same 22), so a library is never matched to a published one by ids alone.
+const RETIRED_TEMPLATES: Record<string, string> = Object.fromEntries(([
+  ['5195a4db-4016-432b-a967-d7243160899e', ['es/icap.json', 'icap.json', 'icap_50_v2_graph_2026-03-05.json', 'ICAP 50 V2']],
+  ['56c15fed-5748-421a-b57b-8cf7ec6a71a2', ['es/pictos-color.json', 'pictos-color.json', 'PICTOS - Color']],
+  ['046b0aaf-c665-4205-8833-c42521dc8136', ['es/pictos-tramites.json', 'pictos-tramites.json', 'tramites.json', 'pictos___tr_mites_graph_2026-03-05.json', 'PICTOS - Trámites']],
+  ['deb09c15-815c-4317-8bef-b8d113714399', ['es/senaletica-color.json', 'senaletica-color.json', 'se_al_tica_color_graph_2026-03-05.json', 'Señalética Color']],
+  ['e006a018-a4be-4c76-baef-1bc202762271', ['es/simplex.json', 'simplex.json', 'Simplex', 'simplex']],
+  ['47186793-ddba-422c-8285-b108ff73ad91', ['es/transporte.json', 'transporte.json', 'transporte_graph_2026-03-05.json', 'Transporte']],
+  ['d34e7de7-d106-4549-aafc-4b763a8cdbe0', ['es/pictos-iso.json', 'pictos-iso.json', 'pictos_iso.json', 'Pictos - ISO']],
+  ['0e46cd9d-3e43-49d6-9873-9c0e571e1331', ['es/tangram_graph_2026-04-27.json', 'tangram_graph_2026-04-27.json', 'Tangram']],
+  ['757fcd7c-3ab1-4b59-8447-8cb96926602f', ['es/trump_realpolitik_graph_2026-02-01.json', 'trump_realpolitik_graph_2026-02-01.json']],
+] as const).flatMap(([id, keys]) => keys.map(k => [k, `https://librerias.pictos.net/files/${id}.json`])));
+
+/** Rows that had a bitmap (completed, outdated or stuck processing) but have none stored. Never-produced rows stay empty. */
+function rowsMissingBitmap(rows: RowData[], bitmaps: Map<string, string>): RowData[] {
+  return rows.filter(r => ['completed', 'outdated', 'processing'].includes(r.bitmapStatus) && !r.bitmapDiscarded && !bitmaps.has(r.id)
+    && !(r.generationModel && getModelFamily(r.generationModel) === 'vector'));
+}
+
 function resolveTemplateFilename(filename: string): string {
   if (filename.includes('/')) return filename;
   if (RENAMED_TEMPLATES[filename]) return RENAMED_TEMPLATES[filename];
@@ -556,14 +580,12 @@ const App: React.FC<AppProps> = ({ authUser }) => {
           // ── Bitmap recovery for stale template libraries (on app startup) ──
           // Delegado al helper compartido (mismo camino que openLibrary), que
           // resuelve el catálogo bajo demanda y repara flags obsoletos.
-          if (bitmapsMap.size === 0) {
-            void recoverTemplateBitmaps(targetId, loadedRows);
-          }
+          const missing = rowsMissingBitmap(loadedRows, bitmapsMap);
+          if (missing.length > 0) void recoverTemplateBitmaps(targetId, missing);
         } catch (err) {
-          // IDB colgado o bloqueado: intentar igualmente la recuperación
-          // desde la plantilla (muestra bitmaps aunque la persistencia falle).
+          // No recovery here: without knowing what IndexedDB holds, a recovered
+          // bitmap could overwrite a newer one stored for the same row.
           console.error('Failed to load binary data from IndexedDB:', err);
-          void recoverTemplateBitmaps(targetId, loadedRows);
         }
       }
     };
@@ -715,22 +737,37 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         } catch { /* sin red — no hay recuperación posible */ }
       }
 
-      const sourceTemplate = (meta.sourceTemplate && resolveTemplateFilename(meta.sourceTemplate))
+      const shipped = (meta.sourceTemplate && resolveTemplateFilename(meta.sourceTemplate))
         || templates?.find(t => t.name === meta.name)?.filename;
-      if (!sourceTemplate) return;
-      // Etiquetar para que futuras aperturas no dependan del match por nombre
-      if (meta.sourceTemplate !== sourceTemplate) {
-        libraryService.updateLibraryMeta(libraryId, { sourceTemplate });
+      const retired = (meta.sourceTemplate && (RETIRED_TEMPLATES[meta.sourceTemplate] || RETIRED_TEMPLATES[resolveTemplateFilename(meta.sourceTemplate)]))
+        || (!meta.sourceTemplate && !meta.sourceUrl ? RETIRED_TEMPLATES[meta.name] : undefined);
+      const sources = [shipped && `/libraries/${shipped}`, retired, meta.sourceUrl].filter((u): u is string => !!u);
+      // First source that answers with library JSON (a missing static file can
+      // come back as the app's index.html with status 200).
+      let data: { rows?: RowData[] } | null = null;
+      let sourceTemplate = '';
+      for (const url of sources) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          data = await res.json();
+          sourceTemplate = url;
+          break;
+        } catch { /* next source */ }
       }
-
-      const res = await fetch(`/libraries/${sourceTemplate}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: { rows?: RowData[] } = await res.json();
+      if (!data) return;
+      // Etiquetar para que futuras aperturas no dependan del match por nombre
+      if (shipped && sourceTemplate === `/libraries/${shipped}` && meta.sourceTemplate !== shipped) {
+        libraryService.updateLibraryMeta(libraryId, { sourceTemplate: shipped });
+      }
       const templateMap = new Map<string, string>(
         (data.rows ?? []).filter(r => r.bitmap).map(r => [r.id, r.bitmap!]),
       );
+      // Re-read just before writing: a bitmap made while the source downloaded wins.
+      const storedNow = await IndexedDBService.getAllBitmapsForLibrary(libraryId).catch(() => null);
+      if (!storedNow) return;
       const entries = candidateRows
-        .filter(r => templateMap.has(r.id))
+        .filter(r => templateMap.has(r.id) && !storedNow.has(r.id))
         .map(r => ({ id: r.id, bitmap: templateMap.get(r.id)!, libraryId }));
       if (entries.length === 0) {
         console.warn(`[recovery] ${sourceTemplate}: ningún id de fila coincide con la plantilla`);
@@ -741,12 +778,11 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       // muestran los bitmaps desde el estado; la próxima apertura reintenta.
       await IndexedDBService.saveBitmapsBatch(entries)
         .catch(err => console.warn('[recovery] IDB save failed (mostrando desde estado):', err));
+      const recovered = new Set(entries.map(e => e.id));
       setRows(prev => prev.map(r => {
-        const bmp = templateMap.get(r.id);
-        if (!bmp) return r;
-        // No pisar un bitmap más nuevo ya presente en el estado; reparar
-        // flags de estado corruptos por bugs previos.
-        return { ...r, bitmap: r.bitmap || bmp, bitmapStatus: 'completed' as const };
+        const bmp = recovered.has(r.id) ? templateMap.get(r.id) : undefined;
+        // Only fills a missing bitmap: never replaces one, never touches the row's data or status.
+        return bmp && !r.bitmap ? { ...r, bitmap: bmp } : r;
       }));
       addLog('info', t('messages.templateImagesRecovered', { count: entries.length, name: meta.name }));
       console.info(`[recovery] Recovered ${entries.length} bitmap(s) from ${sourceTemplate}`);
@@ -809,15 +845,12 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         // ── Bitmap recovery for stale template libraries ─────────────────────
         // Delegado al helper compartido: resuelve sourceTemplate (o nombre),
         // re-descarga la plantilla y repara bitmaps + flags de estado.
-        if (bitmapsMap.size === 0) {
-          void recoverTemplateBitmaps(id, savedRows);
-        }
+        const missing = rowsMissingBitmap(savedRows, bitmapsMap);
+        if (missing.length > 0) void recoverTemplateBitmaps(id, missing);
       }).catch(err => {
-        // IDB colgado o bloqueado: intentar igualmente la recuperación desde
-        // la plantilla para que los bitmaps aparezcan en pantalla.
-        if (seq !== openSeqRef.current) return;
+        // No recovery here: without knowing what IndexedDB holds, a recovered
+        // bitmap could overwrite a newer one stored for the same row.
         console.error('[openLibrary] IDB load failed:', err);
-        void recoverTemplateBitmaps(id, savedRows);
       });
     }
 
