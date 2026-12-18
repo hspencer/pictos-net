@@ -14,8 +14,8 @@ página y ajusta el alto a la proporción de la captura nueva, para que nada
 se deforme si la recortaste o reencuadraste.
 
 Uso (desde la carpeta public/tutorial):
-    python3 ../../scripts/tutorial/actualizar-imagenes.py tutorial-pictos-2.0-es.docx img
-    python3 ../../scripts/tutorial/actualizar-imagenes.py pictos-tutorial-2.0-en.docx img-en
+    python3 ../../scripts/tutorial/actualizar-imagenes.py tutorial-pictos-2.1-es.docx img
+    python3 ../../scripts/tutorial/actualizar-imagenes.py pictos-tutorial-2.1-en.docx img-en
 
 El documento se sobrescribe en su lugar, sin dejar copias.
 Solo usa la biblioteca estándar de Python.
