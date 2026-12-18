@@ -131,7 +131,7 @@ function SortableStep({ step, onDelete, onUpdate, onGenerateNew, libraryRows, re
         >
           {t('sequence.generateStep')}
         </button>
-        <button onClick={onDelete} className="p-1 text-slate-400 hover:text-red-500 transition-colors shrink-0">
+        <button onClick={onDelete} aria-label={t('sequence.deleteStep')} title={t('sequence.deleteStep')} className="p-1 text-slate-400 hover:text-red-500 transition-colors shrink-0">
           <X size={12} />
         </button>
       </div>

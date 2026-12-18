@@ -238,17 +238,42 @@ const SearchComponent: React.FC<{
 };
 
 
-const FieldLabel: React.FC<{ label: string; tooltip: string }> = ({ label, tooltip }) => (
-  <label className="text-xs font-medium text-slate-500 mb-2 flex items-center gap-1">
-    {label}
-    <div className="group/tooltip relative">
-      <HelpCircle size={14} className="text-orange-400 hover:text-orange-600 cursor-help" />
-      <div className="invisible group-hover/tooltip:visible absolute left-0 bottom-full mb-2 w-64 bg-slate-900 text-white text-xs p-2 rounded shadow-lg z-[56] leading-relaxed">
-        {tooltip}
-      </div>
+// The tooltip is portalled to <body> with fixed coordinates: inside the config
+// panel (fixed z-40, overflow-y-auto) it was clipped and drawn under the z-50
+// header. Opens below the icon unless there is no room, then above.
+const FieldLabel: React.FC<{ label: string; tooltip: string }> = ({ label, tooltip }) => {
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const tipId = React.useId();
+  const show = (e: React.SyntheticEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 296));
+    setPos(window.innerHeight - r.bottom > 180
+      ? { left, top: r.bottom + 8 }
+      : { left, bottom: window.innerHeight - r.top + 8 });
+  };
+  const hide = () => setPos(null);
+  return (
+    <div className="text-xs font-medium text-slate-500 mb-2 flex items-center gap-1">
+      {label}
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={pos ? tipId : undefined}
+        onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
+        onKeyDown={e => { if (e.key === 'Escape') hide(); }}
+        className="text-orange-500 hover:text-orange-700 cursor-help rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+      >
+        <HelpCircle size={14} aria-hidden="true" />
+      </button>
+      {pos && ReactDOM.createPortal(
+        <div id={tipId} role="tooltip" style={pos} className="fixed w-72 bg-slate-900 text-white text-sm font-normal p-3 rounded shadow-lg z-[200] leading-relaxed pointer-events-none">
+          {tooltip}
+        </div>,
+        document.body,
+      )}
     </div>
-  </label>
-);
+  );
+};
 
 const DEFAULT_PALETTE = ['#ffffff', '#000000', '#da1010', '#8ac51b', '#86a8f9', '#f5ed0a'];
 
@@ -2730,7 +2755,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         {t('a11y.skipToMain')}
       </a>
       <header id="toolbar" className="h-20 bg-white border-b border-slate-200 sticky top-0 z-50 flex items-center px-8 justify-between shadow-sm" aria-label={t('a11y.toolbar')}>
-        <div id="brand-area" className="flex items-center gap-4 cursor-pointer" onClick={() => { setViewingLibraryHome(true); setShowConfig(false); }}>
+        <div id="brand-area" role="button" tabIndex={0} aria-label={t('a11y.goHome')} className="flex items-center gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded" onClick={() => { setViewingLibraryHome(true); setShowConfig(false); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setViewingLibraryHome(true); setShowConfig(false); } }}>
           <div className="p-1.5"><LogoIcon size={44} /></div>
           <div>
             <h1 className="font-bold uppercase tracking-tight text-xl text-slate-900 leading-none">
@@ -2956,6 +2981,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   onChange={e => setConfig({ ...config, name: e.target.value })}
                   className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors"
                   placeholder={t('config.spaceNamePlaceholder')}
+                  aria-label={t('config.spaceName')}
                 />
               </div>
 
@@ -2969,7 +2995,8 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   value={config.credits || ''}
                   onChange={e => setConfig({ ...config, credits: e.target.value })}
                   placeholder={t('config.creditsPlaceholder')}
-                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors h-16 resize-none"
+                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors h-16 min-h-[3rem] resize-y"
+                  aria-label={t('config.credits')}
                 />
               </div>
 
@@ -2980,6 +3007,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   tooltip={t('config.licenseTooltip')}
                 />
                 <select
+                  aria-label={t('config.license')}
                   value={config.license}
                   onChange={e => setConfig({ ...config, license: e.target.value })}
                   className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors"
@@ -3035,11 +3063,11 @@ const App: React.FC<AppProps> = ({ authUser }) => {
               </div>
             </div>
 
-            {/* ── Col 2: Contexto de uso (1/3) y estilo visual (2/3) ── */}
+            {/* ── Col 2: Contexto de uso y estilo visual (ajustables en alto) ── */}
             <div className="flex flex-col gap-4">
 
               {/* field-domain-context */}
-              <div id="field-domain-context" className="flex flex-col flex-1">
+              <div id="field-domain-context">
                 <FieldLabel
                   label={t('config.domainContext')}
                   tooltip={t('config.domainContextTooltip')}
@@ -3048,12 +3076,13 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                   value={config.domainContext || ''}
                   onChange={e => setConfig({ ...config, domainContext: e.target.value })}
                   placeholder={t('config.domainContextPlaceholder')}
-                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors flex-1 min-h-[4rem] resize-none"
+                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors h-28 min-h-[4rem] resize-y"
+                  aria-label={t('config.domainContext')}
                 />
               </div>
 
               {/* field-visual-style */}
-              <div id="field-visual-style" className="flex flex-col flex-[2]">
+              <div id="field-visual-style">
                 <FieldLabel
                   label={t('config.visualStylePrompt')}
                   tooltip={t('config.visualStylePromptTooltip')}
@@ -3061,7 +3090,8 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                 <textarea
                   value={config.visualStylePrompt}
                   onChange={e => setConfig({ ...config, visualStylePrompt: e.target.value })}
-                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors flex-1 min-h-[8rem] resize-none"
+                  className="w-full text-xs border p-2.5 bg-slate-50 focus:bg-white transition-colors h-56 min-h-[6rem] resize-y"
+                  aria-label={t('config.visualStylePrompt')}
                 />
               </div>
             </div>
@@ -4347,10 +4377,15 @@ const RowComponent: React.FC<{
             return <img src={bmp!} alt={row.UTTERANCE} className="w-full h-full object-contain" />;
           })()}
         </div>
-        {isOpen
-          ? <ChevronDown onClick={() => setIsOpen(!isOpen)} size={20} className="text-slate-500 cursor-pointer self-center mx-6" />
-          : <ChevronRight onClick={() => setIsOpen(!isOpen)} size={20} className="text-slate-500 cursor-pointer self-center mx-6" />
-        }
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-expanded={isOpen}
+          aria-label={t('a11y.rowStages')}
+          className="self-center mx-4 p-2 rounded text-slate-500 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+        >
+          {isOpen ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronRight size={20} aria-hidden="true" />}
+        </button>
       </div>
 
       {isOpen && (
@@ -5256,7 +5291,10 @@ const ElementsEditor: React.FC<{
           ) : (
             <div
               className={`element-pill${isRoot ? ' element-pill--root' : ''}`}
+              role="button"
+              tabIndex={0}
               onClick={() => handlePillClick(element)}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePillClick(element); } }}
               draggable={canDrag}
               onDragStart={e => handleDragStart(e, element)}
               onDragEnd={handleDragEnd}
