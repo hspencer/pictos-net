@@ -23,6 +23,10 @@ test('choosing a class replaces its dimension; stroke-none clears the whole stro
     assert.deepEqual(applyClass(['fill-red', 'stroke-black', 'stroke-3', 'stroke-fixed', 'stroke-dashed'], 'stroke-none'), ['fill-red', 'stroke-none']);
     assert.deepEqual(applyClass(['stroke-none'], 'stroke-2'), ['stroke-2']);
     assert.deepEqual(applyClass(['fill-red', 'anim-beat'], null, 'animation'), ['fill-red']);
+    // Not set is no class at all, unlike fill-none / stroke-none.
+    assert.deepEqual(applyClass(['fill-none', 'stroke-3'], null, 'fill'), ['stroke-3']);
+    assert.deepEqual(applyClass(['fill-red', 'stroke-none'], null, 'stroke-color'), ['fill-red']);
+    assert.deepEqual(applyClass(['stroke-black', 'stroke-3', 'stroke-dashed'], null, 'stroke-width'), ['stroke-black', 'stroke-dashed']);
 });
 
 test('legacy classes expand to atomic ones that exist, exactly', () => {

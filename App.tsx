@@ -35,7 +35,7 @@ import { useTranslation } from './hooks/useTranslation';
 import { useDialogA11y } from './hooks/useDialogA11y';
 import type { Locale } from './locales';
 import { SVGGenerator } from './components/SVGGenerator';
-import { BTN_PRIMARY } from './components/ui/classes';
+import { BTN_PRIMARY, BTN_SECONDARY } from './components/ui/classes';
 import useSVGLibrary from './hooks/useSVGLibrary';
 import { GeoAutocomplete } from './components/GeoAutocomplete';
 import * as IndexedDBService from './services/indexedDBService';
@@ -1370,9 +1370,14 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         clearLibrary();
         localStorage.removeItem(libraryService.LEGACY_STORAGE_KEY);
 
-        // Clear all IndexedDB data (rows, bitmaps, svgs)
+        // Media of this library only: the bitmap and SVG stores hold every library.
         try {
-          await IndexedDBService.clearAllData();
+          if (activeLibraryId) {
+            await Promise.all([
+              IndexedDBService.deleteBitmapsForLibrary(activeLibraryId),
+              IndexedDBService.deleteSvgsForLibrary(activeLibraryId),
+            ]);
+          }
         } catch (err) {
           console.error('Failed to clear IndexedDB:', err);
         }
@@ -4318,7 +4323,6 @@ const RowComponent: React.FC<{
   const { t } = useTranslation();
   const [promptManuallyEdited, setPromptManuallyEdited] = React.useState(false);
   const [isPromptEditing, setIsPromptEditing] = React.useState(false);
-  const [confirmingBitmapDelete, setConfirmingBitmapDelete] = React.useState(false);
   const [isRegeneratingPrompt, setIsRegeneratingPrompt] = React.useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
   const [showAuditPanel, setShowAuditPanel] = React.useState(false);
@@ -4500,49 +4504,7 @@ const RowComponent: React.FC<{
 
                 {/* Bitmap slot — download or delete. Deleting sets bitmapDiscarded (the data stays
                    on the row, like the trace and structure discards); producing again clears it. */}
-                {validBitmap(row) && (
-                  <div className="border border-slate-200 bg-white flex items-center justify-center relative overflow-hidden group/bitmap-row w-full aspect-square">
-                    <img
-                      src={validBitmap(row)!}
-                      alt={row.UTTERANCE}
-                      className="w-full h-full object-contain p-3"
-                    />
-                    <div className="absolute bottom-1.5 right-1.5 flex gap-1.5 z-10 opacity-0 group-hover/bitmap-row:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => {
-                          const a = document.createElement('a');
-                          a.href = validBitmap(row)!;
-                          a.download = `${row.UTTERANCE.replace(/\s+/g, '_').toLowerCase()}.png`;
-                          a.click();
-                        }}
-                        className="p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full shadow-lg"
-                        title={t('actions.downloadPng')}
-                        aria-label={t('actions.downloadPng')}
-                      >
-                        <Download size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingBitmapDelete(true)}
-                        className="p-1.5 bg-black/60 hover:bg-rose-600 text-white rounded-full shadow-lg"
-                        title={t('actions.delete')}
-                        aria-label={t('actions.delete')}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                    {confirmingBitmapDelete && (
-                      <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-20 gap-2">
-                        <button type="button" onClick={() => { onUpdate({ bitmapDiscarded: true }); setConfirmingBitmapDelete(false); }} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider rounded">
-                          {t('actions.delete')}
-                        </button>
-                        <button type="button" onClick={() => setConfirmingBitmapDelete(false)} className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white text-xs font-bold uppercase tracking-wider rounded">
-                          {t('actions.cancel')}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                {validBitmap(row) && <BitmapTile row={row} onUpdate={onUpdate} />}
 
                 {/* SVG artifacts: trazado (rawSvg) and/or estructurado (structuredSvg).
                    A bitmap alone gets TRAZAR and the joint vectorise+structure action. */}
@@ -4567,14 +4529,7 @@ const RowComponent: React.FC<{
                 )}
 
                 {/* Evidence of what the image model received, not of what it obeyed. */}
-                {row.imageRequest && (
-                  <details className="text-xs text-slate-600 border-t border-slate-200 pt-3">
-                    <summary className="cursor-pointer font-medium">{t('stalePrompt.sent')}</summary>
-                    <p className="mt-2 text-slate-500">{row.generationModel} · {new Date(row.imageRequest.createdAt).toLocaleString()}</p>
-                    {row.imageRequest.promptStale && <p className="mt-2 p-2 bg-amber-50 text-amber-800 rounded">{t('stalePrompt.sentStale')}</p>}
-                    <pre className="mt-2 p-3 max-h-64 overflow-auto whitespace-pre-wrap break-words bg-slate-50 border border-slate-200 rounded">{[row.imageRequest.prompt, row.imageRequest.instructions, row.imageRequest.colors?.join(' ')].filter(Boolean).join('\n\n')}</pre>
-                  </details>
-                )}
+                <ImageRequestEvidence row={row} />
 
               </div>
             </StepBox>
@@ -5395,6 +5350,96 @@ const Badge: React.FC<{ step: number; label: string; status: StepStatus; detail?
   );
 };
 
+/** The produced bitmap with download and delete, shared by the row and the focus view.
+ *  Deleting sets bitmapDiscarded (the data stays on the row); producing again clears it. */
+const BitmapTile: React.FC<{ row: RowData; onUpdate: (u: Partial<RowData>) => void; className?: string }> = ({ row, onUpdate, className = 'w-full aspect-square' }) => {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const src = validBitmap(row);
+  if (!src) return null;
+  const mime = src.match(/^data:(image\/[\w+-]+)/)?.[1] ?? 'image/png';
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = `${row.UTTERANCE.replace(/\s+/g, '_').toLowerCase()}.${mime === 'image/jpeg' ? 'jpg' : 'png'}`;
+    a.click();
+  };
+  // Round trip through an external editor: the edited file must keep the
+  // pixel size, and is re-encoded as a data URL in the stored format.
+  // Whatever was derived from the old bitmap (trace, structure) goes outdated.
+  const reimport = async (file: File) => {
+    setError(null);
+    try {
+      const load = (url: string) => new Promise<HTMLImageElement>((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = url; });
+      const url = URL.createObjectURL(file);
+      const [edited, current] = await Promise.all([load(url), load(src)]).finally(() => URL.revokeObjectURL(url));
+      if (edited.naturalWidth !== current.naturalWidth || edited.naturalHeight !== current.naturalHeight) {
+        setError(t('bitmapEdit.sizeMismatch', { expected: `${current.naturalWidth} × ${current.naturalHeight}`, got: `${edited.naturalWidth} × ${edited.naturalHeight}` }));
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = edited.naturalWidth;
+      canvas.height = edited.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      if (mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.drawImage(edited, 0, 0);
+      const hasDerived = !!(row.rawSvg || row.structuredSvg);
+      onUpdate({ bitmap: canvas.toDataURL(mime, 0.92), ...(hasDerived ? { structuredSvgStatus: 'outdated' as const } : {}) });
+    } catch {
+      setError(t('bitmapEdit.readError'));
+    }
+  };
+  return (
+    <div className={`border border-slate-200 bg-white flex items-center justify-center relative overflow-hidden group/bitmap ${className}`}>
+      <img src={src} alt={row.UTTERANCE} className="w-full h-full object-contain p-3" />
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) reimport(f); }} />
+      <div className="absolute bottom-1.5 right-1.5 flex gap-1.5 z-10 opacity-0 group-hover/bitmap:opacity-100 focus-within:opacity-100 transition-opacity">
+        <button type="button" onClick={download} className="p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full shadow-lg" title={t('bitmapEdit.download')} aria-label={t('bitmapEdit.download')}>
+          <Download size={12} />
+        </button>
+        <button type="button" onClick={() => fileRef.current?.click()} className="p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full shadow-lg" title={t('bitmapEdit.reimport')} aria-label={t('bitmapEdit.reimport')}>
+          <Upload size={12} />
+        </button>
+        <button type="button" onClick={() => setConfirming(true)} className="p-1.5 bg-black/60 hover:bg-rose-600 text-white rounded-full shadow-lg" title={t('actions.delete')} aria-label={t('actions.delete')}>
+          <Trash2 size={12} />
+        </button>
+      </div>
+      {error && (
+        <div role="alert" className="absolute top-1.5 inset-x-1.5 z-20 flex items-start gap-2 p-2 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded">
+          <span className="flex-1">{error}</span>
+          <button type="button" onClick={() => setError(null)} aria-label={t('actions.close')} className="shrink-0"><X size={12} /></button>
+        </div>
+      )}
+      {confirming && (
+        <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-20 gap-2">
+          <button type="button" onClick={() => { onUpdate({ bitmapDiscarded: true }); setConfirming(false); }} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider rounded">
+            {t('actions.delete')}
+          </button>
+          <button type="button" onClick={() => setConfirming(false)} className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white text-xs font-bold uppercase tracking-wider rounded">
+            {t('actions.cancel')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Evidence of what the image model received, not of what it obeyed. */
+const ImageRequestEvidence: React.FC<{ row: RowData }> = ({ row }) => {
+  const { t } = useTranslation();
+  if (!row.imageRequest) return null;
+  return (
+    <details className="text-xs text-slate-600 border-t border-slate-200 pt-3">
+      <summary className="cursor-pointer font-medium">{t('stalePrompt.sent')}</summary>
+      <p className="mt-2 text-slate-500">{row.generationModel} · {new Date(row.imageRequest.createdAt).toLocaleString()}</p>
+      {row.imageRequest.promptStale && <p className="mt-2 p-2 bg-amber-50 text-amber-800 rounded">{t('stalePrompt.sentStale')}</p>}
+      <pre className="mt-2 p-3 max-h-64 overflow-auto whitespace-pre-wrap break-words bg-slate-50 border border-slate-200 rounded">{[row.imageRequest.prompt, row.imageRequest.instructions, row.imageRequest.colors?.join(' ')].filter(Boolean).join('\n\n')}</pre>
+    </details>
+  );
+};
+
 const FOCUS_STEPS = ['nlu', 'visual', 'produce', 'format'] as const;
 
 const FocusViewModal: React.FC<{
@@ -5559,22 +5604,24 @@ const FocusViewModal: React.FC<{
                     <Edit size={13} aria-hidden="true" /> {t('svg.editor')}
                   </button>
                 )}
+                <div className="w-full max-w-2xl flex-shrink-0"><ImageRequestEvidence row={row} /></div>
               </div>
             ) : phase3Bitmap ? (
               <div className="flex flex-col items-center gap-4 w-full h-full max-w-full max-h-full">
-                <img
-                  src={phase3Bitmap}
-                  alt={row.UTTERANCE}
-                  className="flex-1 min-h-0 w-full object-contain shadow-2xl bg-white"
-                />
-                {/* Structuring actions live in the next step, as in the row list. */}
-                <button
-                  type="button"
-                  onClick={() => onModeChange('format')}
-                  className={BTN_PRIMARY}
-                >
-                  <Layers size={15} aria-hidden="true" /> {t('svg.structure')}
-                </button>
+                <BitmapTile row={row} onUpdate={onUpdate} className="flex-1 min-h-0 w-full shadow-2xl" />
+                {/* The same actions as the row: structure, or trace only. Both
+                    results show in the next step, so go there. */}
+                <div className="flex flex-wrap justify-center gap-2 flex-shrink-0">
+                  <button type="button" onClick={() => onModeChange('format')} className={BTN_PRIMARY}>
+                    <Layers size={15} aria-hidden="true" /> {t('svg.structure')}
+                  </button>
+                  {onOpenVectorizer && (
+                    <button type="button" onClick={() => { onModeChange('format'); onOpenVectorizer(); }} title={t('svg.traceOnlyTitle')} className={BTN_SECONDARY}>
+                      <Scan size={14} aria-hidden="true" /> {t('svg.traceOnly')}
+                    </button>
+                  )}
+                </div>
+                <div className="w-full max-w-2xl flex-shrink-0"><ImageRequestEvidence row={row} /></div>
               </div>
             ) : (
               <p className="text-slate-500 font-mono">{t('editor.noSvgRender')}</p>

@@ -158,7 +158,8 @@ export interface EditorState {
     selectElement: (id: string | null) => void;
     updateElementId: (oldId: string, newId: string) => void;
     updateElement: (id: string, updates: Partial<SVGElement>) => void;
-    updateElementAttributes: (id: string, attributes: Record<string, string | null>) => void;
+    /** One element or several (the selection): one commit. */
+    updateElementAttributes: (id: string | string[], attributes: Record<string, string | null>) => void;
     moveElement: (dragId: string, targetId: string, mode?: 'inside' | 'after' | 'before') => void;
     deleteElement: (id: string) => void;
     deleteSelection: () => void;
@@ -184,8 +185,8 @@ export interface EditorState {
 
     // Class application (additive, does NOT strip inline styles)
     addClassToElement: (elementId: string, className: string) => void;
-    stripInlineStyles: (elementId: string) => void;
-    removeShapeColor: (elementId: string) => void;
+    stripInlineStyles: (elementId: string | string[]) => void;
+    removeShapeColor: (elementId: string | string[]) => void;
     setStyles: (styles: StyleDefinition[]) => void;
     /** Applies edited library classes over the document's, keeping the rest. */
     applyLibraryChanges: (changed: StyleDefinition[]) => void;
@@ -200,9 +201,9 @@ export interface EditorState {
     citeClass: (elementId: string, className: string) => void;
     /** Sets one dimension of the atomic framework (fill, stroke…) on an element; cls null clears it. One undo step. */
     applyFrameworkClass: (elementIds: string | string[], cls: string | null, dim?: Dimension) => void;
-    unciteClass: (elementId: string, className: string) => void;
-    setLocalOverride: (elementId: string, className: string, declarations: Record<string, string>) => void;
-    restoreClassToLibrary: (elementId: string, className: string) => void;
+    unciteClass: (elementId: string | string[], className: string) => void;
+    setLocalOverride: (elementId: string | string[], className: string, declarations: Record<string, string>) => void;
+    restoreClassToLibrary: (elementId: string | string[], className: string) => void;
     saveStyleDefinition: (style: StyleDefinition) => void;
     removeStyleDefinition: (styleId: string) => void;
     getResolvedClassValues: (elementId: string, className: string) => Record<string, string>;
@@ -345,6 +346,29 @@ const updateElementClassesInSvg = (svg: string, id: string, classes: string[]): 
     }
     return new XMLSerializer().serializeToString(doc);
 };
+
+/**
+ * Removes inline presentation (fill, stroke, stroke-width, opacity, style) from
+ * the elements and their descendants, with their from-inline and per-shape
+ * (#id) rules: all of them outrank a class.
+ */
+const asIds = (id: string | string[]): string[] => (Array.isArray(id) ? id : [id]);
+
+function stripInline(svg: string, elementIds: string[]): string {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const ids: string[] = [];
+    for (const elementId of elementIds) {
+        const el = doc.querySelector(`#${CSS.escape(elementId)}`);
+        if (!el) continue;
+        const targets = [el, ...Array.from(el.querySelectorAll('*'))];
+        targets.forEach(t => ['fill', 'stroke', 'stroke-width', 'opacity', 'style'].forEach(attr => t.removeAttribute(attr)));
+        ids.push(...targets.map(t => t.getAttribute('id')).filter((id): id is string => !!id));
+    }
+    let out = new XMLSerializer().serializeToString(doc);
+    const rules = parseOverrideRules(getSvgStyleText(out));
+    ids.filter(id => rules.get(id)?.has('from-inline')).forEach(id => { out = removeOverrideRule(out, id, 'from-inline'); });
+    return removeShapeRules(out, ids);
+}
 
 export const useSVGEditorStore = create<EditorState>((set, get) => {
     // Every edit passes the semantic guard: on a structured SVG, a change that
@@ -600,22 +624,24 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
             set({ svgDOM: updatedDOM });
         },
 
-        updateElementAttributes: (id: string, attributes: Record<string, string | null>) => {
+        updateElementAttributes: (id, attributes) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
 
             const parser = new DOMParser();
             const doc = parser.parseFromString(svgDocument, 'image/svg+xml');
-            const element = doc.querySelector(`#${CSS.escape(id)}`);
-            if (!element) return;
+            const elements = asIds(id).map(i => doc.querySelector(`#${CSS.escape(i)}`)).filter((e): e is Element => !!e);
+            if (!elements.length) return;
 
-            Object.entries(attributes).forEach(([key, value]) => {
-                if (value === null) {
-                    element.removeAttribute(key);
-                } else {
-                    element.setAttribute(key, value);
-                }
-            });
+            for (const element of elements) {
+                Object.entries(attributes).forEach(([key, value]) => {
+                    if (value === null) {
+                        element.removeAttribute(key);
+                    } else {
+                        element.setAttribute(key, value);
+                    }
+                });
+            }
 
             const serialized = new XMLSerializer().serializeToString(doc);
             const isRaw = get().svgSource === 'raw';
@@ -1078,28 +1104,18 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
          * presentation attrs, `#id.from-inline` rules and ESTRUCTURAR's per-shape
          * colours, so classes decide the look again.
          */
-        stripInlineStyles: (elementId: string) => {
+        stripInlineStyles: (elementId) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
-            const doc = new DOMParser().parseFromString(svgDocument, 'image/svg+xml');
-            const el = doc.querySelector(`#${CSS.escape(elementId)}`);
-            if (!el) return;
-            const targets = [el, ...Array.from(el.querySelectorAll('*'))];
-            targets.forEach(t => ['fill', 'stroke', 'stroke-width', 'opacity', 'style'].forEach(attr => t.removeAttribute(attr)));
-            const ids = targets.map(t => t.getAttribute('id')).filter((id): id is string => !!id);
-            let svg = new XMLSerializer().serializeToString(doc);
-            // Only rebuild the block when there is a from-inline rule to drop.
-            const fromInline = parseOverrideRules(getSvgStyleText(svg));
-            ids.filter(id => fromInline.get(id)?.has('from-inline')).forEach(id => { svg = removeOverrideRule(svg, id, 'from-inline'); });
-            svg = removeShapeRules(svg, ids);
+            const svg = stripInline(svgDocument, asIds(elementId));
             set({ overrideMap: parseOverrideRules(getSvgStyleText(svg)) });
             commitSvg(svg);
         },
 
-        removeShapeColor: (elementId: string) => {
+        removeShapeColor: (elementId) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
-            commitSvg(removeShapeRules(svgDocument, [elementId]));
+            commitSvg(removeShapeRules(svgDocument, asIds(elementId)));
         },
 
         // ── Two-level CSS model actions ────────────────────────────────────────
@@ -1156,22 +1172,26 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
                 for (const gone of current.filter(c => !next.includes(c))) svg = removeOverrideRule(svg, id, gone);
             }
             svg = applyUsedStylesToSvg(svg, get().styleDefinitions, get().keyframes);
-            // A per-shape colour (#id { fill }) outranks any class: a new fill replaces it.
-            if (dim === 'fill' || cls?.startsWith('fill-')) svg = removeShapeRules(svg, ids);
+            // Inline styles and per-shape colours outrank any class: choosing a
+            // class drops them in the same step (element and descendants).
+            // Unsetting (cls null) keeps them: no class is not a style choice.
+            if (cls) svg = stripInline(svg, ids);
             set({ overrideMap: parseOverrideRules(getSvgStyleText(svg)) });
             commitSvg(svg);
         },
 
-        unciteClass: (elementId: string, className: string) => {
+        unciteClass: (elementId, className) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
 
-            const current = getElementClassesFromSvg(svgDocument, elementId);
-            const remaining = current.filter(c => c !== className);
-            let svg = updateElementClassesInSvg(svgDocument, elementId, remaining);
-
-            // Remove any local override rule for this (elementId, className)
-            svg = removeOverrideRule(svg, elementId, className);
+            let svg = svgDocument;
+            for (const id of asIds(elementId)) {
+                const current = getElementClassesFromSvg(svg, id);
+                if (!current.includes(className)) continue;
+                svg = updateElementClassesInSvg(svg, id, current.filter(c => c !== className));
+                // Remove any local override rule for this (elementId, className)
+                svg = removeOverrideRule(svg, id, className);
+            }
 
             // GC: rebuild <style> — unused class rules are dropped automatically
             svg = applyUsedStylesToSvg(svg, get().styleDefinitions, get().keyframes);
@@ -1185,10 +1205,10 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
          * <style> block as a #id.class { ... } rule. Never writes inline attrs.
          * @see CSS_STYLING_ARCHITECTURE.md — Level 2: Local Overrides
          */
-        setLocalOverride: (elementId: string, className: string, declarations: Record<string, string>) => {
+        setLocalOverride: (elementId, className, declarations) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
-            const svg = setOverrideRule(svgDocument, elementId, className, declarations);
+            const svg = asIds(elementId).reduce((acc, id) => setOverrideRule(acc, id, className, declarations), svgDocument);
             set({ overrideMap: parseOverrideRules(getSvgStyleText(svg)) });
             commitSvg(svg);
         },
@@ -1198,10 +1218,10 @@ export const useSVGEditorStore = create<EditorState>((set, get) => {
          * reverting that element back to the library definition.
          * @see CSS_STYLING_ARCHITECTURE.md — Restore to Library
          */
-        restoreClassToLibrary: (elementId: string, className: string) => {
+        restoreClassToLibrary: (elementId, className) => {
             const svgDocument = get().svgDocument;
             if (!svgDocument) return;
-            const svg = removeOverrideRule(svgDocument, elementId, className);
+            const svg = asIds(elementId).reduce((acc, id) => removeOverrideRule(acc, id, className), svgDocument);
             set({ overrideMap: parseOverrideRules(getSvgStyleText(svg)) });
             commitSvg(svg);
         },

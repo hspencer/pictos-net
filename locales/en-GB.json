@@ -1038,6 +1038,7 @@
     "noFill": "No fill",
     "noStroke": "No stroke",
     "none": "None",
+    "unset": "Not set",
     "dark": "dark",
     "solid": "solid",
     "dashed": "dashed",
@@ -1096,5 +1097,11 @@
     },
     "fixedWidth": "Fixed width: does not scale with the drawing",
     "fixed": "fixed"
+  },
+  "bitmapEdit": {
+    "download": "Download to edit in another program",
+    "reimport": "Re-import edited bitmap (same size)",
+    "sizeMismatch": "The edited image must be {expected} px and is {got} px. Save it without resizing.",
+    "readError": "The image could not be read. Use PNG, JPEG or WebP."
   }
 }

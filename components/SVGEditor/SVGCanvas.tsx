@@ -21,6 +21,19 @@ const NON_ART = 'defs, clipPath, mask, symbol, pattern, marker, style';
 /** Geometry dimmed around the shape in vertex editing (never groups: see isolation effect). */
 const ISOLATION_DIMMED = 'path, rect, circle, ellipse, line, polygon, polyline, use';
 
+
+const CANVAS_ID = 'svg-editor-canvas';
+// ponytail: splits selector lists on commas; :is(a, b) would break, the framework emits none.
+function scopeRules(rules: CSSRuleList) {
+    for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSStyleRule) {
+            rule.selectorText = rule.selectorText.split(',').map(sel => `#${CANVAS_ID} ${sel.trim()}`).join(', ');
+        } else if (rule instanceof CSSGroupingRule) {
+            scopeRules(rule.cssRules);
+        }
+    }
+}
+
 export default function SVGCanvas() {
     const { t } = useTranslation();
     const {
@@ -76,6 +89,12 @@ export default function SVGCanvas() {
             }
 
             svgContentRef.current.innerHTML = renderSvg;
+            // A <style> in inline SVG is document-wide: the row thumbnails behind
+            // the editor hold #id rules for these same ids, and an id outranks the
+            // classes being edited (shapes kept their old colour until saved).
+            // Prefixing the canvas copy with the container id makes its rules win
+            // and keeps them from leaking out. Display only: svgDocument is untouched.
+            svgContentRef.current.querySelectorAll('style').forEach(el => el.sheet && scopeRules(el.sheet.cssRules));
             const svg = svgContentRef.current.querySelector('svg');
 
             if (svg) {
@@ -712,6 +731,7 @@ export default function SVGCanvas() {
                 {/* SVG content with white background */}
                 <div
                     ref={svgContentRef}
+                    id={CANVAS_ID}
                     className="bg-white shadow-[0_0_8px_rgba(0,0,0,0.12)] rounded-[0.15ex]"
                     style={canvasSize ? {
                         width: `${canvasSize.width}px`,

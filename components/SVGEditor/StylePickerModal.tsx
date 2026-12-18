@@ -65,10 +65,10 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
     const fill = byDim.get('fill');
     const sc = byDim.get('stroke-color');
     const phrase: Array<{ tab: Tab; pill?: StrokePill; label: string; color?: string }> = [];
-    phrase.push({ tab: 'fill', label: !fill ? `${t('svgStyle.fill')}: —` : fill === 'fill-none' ? t('svgStyle.noFill') : `${t('svgStyle.fill')} ${colorName(valueOf(fill))}`, color: fill && fill !== 'fill-none' ? swatch(valueOf(fill)) : undefined });
+    phrase.push({ tab: 'fill', label: !fill ? `${t('svgStyle.fill')}: ${t('svgStyle.unset').toLowerCase()}` : fill === 'fill-none' ? t('svgStyle.noFill') : `${t('svgStyle.fill')} ${colorName(valueOf(fill))}`, color: fill && fill !== 'fill-none' ? swatch(valueOf(fill)) : undefined });
     if (strokeNone) phrase.push({ tab: 'stroke', pill: 'color', label: t('svgStyle.noStroke') });
     else {
-        const parts = [sc ? colorName(valueOf(sc)) : '—'];
+        const parts = [sc ? colorName(valueOf(sc)) : t('svgStyle.unset').toLowerCase()];
         const w = byDim.get('stroke-width'); if (w) parts.push(`${valueOf(w)} pt`);
         const st = byDim.get('stroke-style'); if (st) parts.push(t(`svgStyle.${valueOf(st)}`));
         if (byDim.get('stroke-scale')) parts.push(t('svgStyle.fixed'));
@@ -87,26 +87,32 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
     // ── Building blocks ──────────────────────────────────────────────────
     const option = (active: boolean, onClick: () => void, children: React.ReactNode, title: string, extra = '') => (
         <button type="button" onClick={onClick} title={title} aria-label={title} aria-pressed={active}
-            className={`rounded-md text-[11px] transition-colors ${active ? 'ring-2 ring-violet-500 bg-violet-50 text-violet-800' : 'bg-slate-50 hover:bg-slate-100 text-slate-600'} ${extra}`}>
+            className={`rounded-md text-xs transition-colors ${active ? 'ring-2 ring-violet-500 bg-violet-50 text-violet-800' : 'bg-slate-50 hover:bg-slate-100 text-slate-600'} ${extra}`}>
             {children}
         </button>
     );
     const noneButton = (dim: Dimension, label: string, active: boolean, cls: string | null = null) =>
-        option(active, () => set(cls, dim), <span className="px-2 py-1 block">{label}</span>, label);
+        option(active, () => set(cls, dim), <span className="px-2.5 py-1.5 block">{label}</span>, label);
+
+    // No class at all for the dimension: the shape inherits. Not the same as fill-none / stroke-none.
+    const unsetButton = (dim: Dimension) => noneButton(dim, t('svgStyle.unset'), !byDim.get(dim));
 
     const palette = (prefix: 'fill' | 'stroke', dim: Dimension) => (
-        <div className="overflow-x-auto">
-            <div className="grid grid-flow-col grid-rows-2 gap-1 w-max" role="group" aria-label={t('svgStyle.color')}>
-                {Object.keys(PALETTE).flatMap(base => [base, `${base}-dark`]).map(token => {
-                    const cls = `${prefix}-${token}`;
-                    const active = byDim.get(dim) === cls;
-                    return (
-                        <button key={token} type="button" onClick={() => set(cls, dim)} title={colorName(token)} aria-label={colorName(token)} aria-pressed={active}
-                            className={`w-5 h-5 rounded-sm border ${active ? 'ring-2 ring-violet-500 ring-offset-1 border-transparent' : 'border-slate-300 hover:scale-110'} transition-transform`}
-                            style={{ background: swatch(token) }} />
-                    );
-                })}
-            </div>
+        // Each colour stacks over its dark tone; the pairs wrap, so the palette never scrolls.
+        <div className="flex flex-wrap gap-x-2 gap-y-3" role="group" aria-label={t('svgStyle.color')}>
+            {Object.keys(PALETTE).map(base => (
+                <div key={base} className="flex flex-col gap-1.5">
+                    {[base, `${base}-dark`].map(token => {
+                        const cls = `${prefix}-${token}`;
+                        const active = byDim.get(dim) === cls;
+                        return (
+                            <button key={token} type="button" onClick={() => set(cls, dim)} title={colorName(token)} aria-label={colorName(token)} aria-pressed={active}
+                                className={`w-7 h-7 rounded border ${active ? 'ring-2 ring-violet-500 ring-offset-1 border-transparent' : 'border-slate-300 hover:scale-110'} transition-transform`}
+                                style={{ background: swatch(token) }} />
+                        );
+                    })}
+                </div>
+            ))}
         </div>
     );
 
@@ -115,10 +121,10 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
     return createPortal(
         <div className="fixed inset-0 z-[60] flex items-center justify-center" onClick={onClose}>
             <div className="absolute inset-0 bg-black/30" />
-            <div className="relative bg-white rounded-xl shadow-2xl w-[30rem] max-w-[92vw] text-slate-700" onClick={e => e.stopPropagation()} {...dialogProps}>
+            <div className="relative bg-white rounded-xl shadow-2xl w-[36rem] max-w-[95vw] max-h-[92vh] flex flex-col text-slate-700" onClick={e => e.stopPropagation()} {...dialogProps}>
                 <style>{PREVIEW_CSS}</style>
                 {/* Style phrase */}
-                <div className="flex items-start gap-2 px-3 pt-3 pb-2 border-b border-slate-100">
+                <div className="flex items-start gap-2 px-4 pt-3 pb-2 border-b border-slate-100">
                     <div className="flex flex-wrap items-center gap-1 flex-1 min-w-0" aria-live="polite">
                         {phrase.map((p, i) => (
                             <button key={i} type="button" onClick={() => { setTab(p.tab); if (p.pill) setPill(p.pill); }}
@@ -130,7 +136,7 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
                         {others.map(c => (
                             <span key={c} className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 px-2 py-0.5 text-[11px] font-mono">
                                 .{c}
-                                <button type="button" onClick={() => (Array.isArray(elementId) ? elementId : [elementId]).forEach(id => unciteClass(id, c))} aria-label={`${t('svgEditor.uncite')} .${c}`} className="hover:text-red-600"><X size={10} /></button>
+                                <button type="button" onClick={() => unciteClass(elementId, c)} aria-label={`${t('svgEditor.uncite')} .${c}`} className="hover:text-red-600"><X size={10} /></button>
                             </span>
                         ))}
                     </div>
@@ -138,18 +144,21 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-1 px-3 pt-2" role="tablist">
+                <div className="flex gap-1 px-4 pt-2" role="tablist">
                     {tabs.map(([id, label]) => (
                         <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                            className={`px-2.5 py-1 text-xs rounded-t-md border-b-2 ${tab === id ? 'border-violet-500 text-violet-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+                            className={`px-3 py-1.5 text-sm rounded-t-md border-b-2 ${tab === id ? 'border-violet-500 text-violet-700 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
                             {label}
                         </button>
                     ))}
                 </div>
 
-                <div className="p-3 border-t border-slate-100 space-y-2 min-h-[7.5rem] max-h-[50vh] overflow-y-auto" role="tabpanel">
+                <div className="p-4 border-t border-slate-100 space-y-3 min-h-0 overflow-y-auto" role="tabpanel">
                     {tab === 'fill' && (<>
-                        {noneButton('fill', t('svgStyle.noFill'), fill === 'fill-none', 'fill-none')}
+                        <div className="flex flex-wrap gap-2">
+                            {unsetButton('fill')}
+                            {noneButton('fill', t('svgStyle.noFill'), fill === 'fill-none', 'fill-none')}
+                        </div>
                         {palette('fill', 'fill')}
                     </>)}
 
@@ -157,16 +166,17 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
                         <div className="flex gap-1" role="tablist" aria-label={t('svgStyle.stroke')}>
                             {(['width', 'style', 'color'] as StrokePill[]).map(p => (
                                 <button key={p} role="tab" aria-selected={pill === p} onClick={() => setPill(p)}
-                                    className={`px-2.5 py-0.5 text-[11px] rounded-full ${pill === p ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                                    className={`px-3 py-1 text-xs rounded-full ${pill === p ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                                     {t(`svgStyle.${p}`)}
                                 </button>
                             ))}
                         </div>
                         {pill === 'width' && (
-                            <div className="flex gap-1">
+                            <div className="flex flex-wrap gap-2">
+                                {unsetButton('stroke-width')}
                                 {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
                                 {STROKE_WIDTHS.map(w => <React.Fragment key={w}>{option(byDim.get('stroke-width') === `stroke-${w}`, () => set(`stroke-${w}`, 'stroke-width'),
-                                    <span className="flex flex-col items-center px-2 py-1 gap-1"><span className="w-8 bg-slate-700 rounded" style={{ height: w * 1.33 }} />{`${w} pt`}</span>, `${w} pt`)}</React.Fragment>)}
+                                    <span className="flex flex-col items-center px-3 py-1.5 gap-1.5"><span className="w-9 bg-slate-700 rounded" style={{ height: w * 1.33 }} />{`${w} pt`}</span>, `${w} pt`)}</React.Fragment>)}
                             </div>
                         )}
                         {pill === 'width' && (
@@ -177,55 +187,59 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
                             </label>
                         )}
                         {pill === 'style' && (
-                            <div className="flex gap-1">
+                            <div className="flex flex-wrap gap-2">
+                                {unsetButton('stroke-style')}
                                 {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
                                 {(['solid', 'dashed', 'dotted'] as const).map(st => <React.Fragment key={st}>{option(byDim.get('stroke-style') === `stroke-${st}`, () => set(`stroke-${st}`, 'stroke-style'),
-                                    <span className="flex flex-col items-center px-2 py-1 gap-1">
+                                    <span className="flex flex-col items-center px-3 py-1.5 gap-1.5">
                                         <svg width="36" height="6"><line x1="2" y1="3" x2="34" y2="3" stroke="#334155" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={st === 'dashed' ? '5 5' : st === 'dotted' ? '0.5 4' : undefined} /></svg>
                                         {t(`svgStyle.${st}`)}
                                     </span>, t(`svgStyle.${st}`))}</React.Fragment>)}
                             </div>
                         )}
                         {pill === 'color' && (<>
-                            {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
+                            <div className="flex flex-wrap gap-2">
+                                {unsetButton('stroke-color')}
+                                {noneButton('stroke-color', t('svgStyle.noStroke'), strokeNone, 'stroke-none')}
+                            </div>
                             {palette('stroke', 'stroke-color')}
                         </>)}
                     </>)}
 
                     {tab === 'effects' && (
-                        <div className="space-y-2">
+                        <div className="space-y-3">
                             <Row label={t('svgStyle.glow')}>
                                 {noneButton('glow', t('svgStyle.none'), !byDim.get('glow'))}
                                 {Object.entries(GLOWS).map(([n, c]) => <React.Fragment key={n}>{option(byDim.get('glow') === `glow-${n}`, () => set(`glow-${n}`, 'glow'),
-                                    <span className="block p-1.5"><span className="block w-4 h-4 rounded-full bg-white" style={{ boxShadow: `0 0 6px 2px ${c}` }} /></span>, colorName(n))}</React.Fragment>)}
+                                    <span className="block p-2"><span className="block w-5 h-5 rounded-full bg-white" style={{ boxShadow: `0 0 6px 2px ${c}` }} /></span>, colorName(n))}</React.Fragment>)}
                             </Row>
                             <Row label={t('svgStyle.opacity')}>
                                 {noneButton('opacity', '100 %', !byDim.get('opacity'))}
-                                {OPACITIES.map(v => <React.Fragment key={v}>{option(byDim.get('opacity') === `opacity-${v}`, () => set(`opacity-${v}`, 'opacity'), <span className="block px-2 py-1">{v} %</span>, `${v} %`)}</React.Fragment>)}
+                                {OPACITIES.map(v => <React.Fragment key={v}>{option(byDim.get('opacity') === `opacity-${v}`, () => set(`opacity-${v}`, 'opacity'), <span className="block px-2.5 py-1.5">{v} %</span>, `${v} %`)}</React.Fragment>)}
                             </Row>
                             <Row label={t('svgStyle.shadow')}>
                                 {noneButton('shadow', t('svgStyle.none'), !byDim.get('shadow'))}
-                                {option(!!byDim.get('shadow'), () => set('shadow', 'shadow'), <span className="block px-2 py-1">{t('svgStyle.shadow')}</span>, t('svgStyle.shadow'))}
+                                {option(!!byDim.get('shadow'), () => set('shadow', 'shadow'), <span className="block px-2.5 py-1.5">{t('svgStyle.shadow')}</span>, t('svgStyle.shadow'))}
                             </Row>
                         </div>
                     )}
 
                     {tab === 'animation' && (
-                        <div className="flex gap-3">
-                            <div className="flex-1 flex flex-wrap gap-1 content-start">
+                        <div className="flex gap-4">
+                            <div className="flex-1 flex flex-wrap gap-1.5 content-start">
                                 {noneButton('animation', t('svgStyle.none'), !a)}
                                 {ANIMATIONS.map(n => option(a === `anim-${n}`, () => set(`anim-${n}`, 'animation'),
-                                    <span className="flex items-center gap-1.5 px-1.5 py-1">
+                                    <span className="flex items-center gap-1.5 px-2 py-1.5">
                                         <svg width="14" height="14" viewBox="-10 -10 20 20" className="overflow-visible"><rect x="-5" y="-5" width="10" height="10" rx="2" className={`anim-${n}`} fill="#7c3aed" /></svg>
                                         {t(`svgStyle.anim.${n}`)}
                                     </span>, t(`svgStyle.anim.${n}`)))}
                             </div>
                             <div className="shrink-0">
                                 <p className="text-[10px] uppercase tracking-wide text-slate-400 mb-1">{t('svgStyle.gesture')}</p>
-                                <div className="grid grid-cols-3 gap-1">
+                                <div className="grid grid-cols-3 gap-1.5">
                                     {COMPASS.map(([k, arrow]) => k
-                                        ? <React.Fragment key={k}>{option(a === `anim-gesture-${k}`, () => set(`anim-gesture-${k}`, 'animation'), <span className="block w-7 h-7 leading-7 text-sm">{arrow}</span>, `${t('svgStyle.gesture')} ${arrow}`)}</React.Fragment>
-                                        : <span key="c" className="w-7 h-7" />)}
+                                        ? <React.Fragment key={k}>{option(a === `anim-gesture-${k}`, () => set(`anim-gesture-${k}`, 'animation'), <span className="block w-8 h-8 leading-8 text-base">{arrow}</span>, `${t('svgStyle.gesture')} ${arrow}`)}</React.Fragment>
+                                        : <span key="c" className="w-8 h-8" />)}
                                 </div>
                             </div>
                         </div>
@@ -239,7 +253,7 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({ isOpen, onCl
 
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
     <div className="flex items-center gap-2">
-        <span className="w-16 text-[11px] text-slate-500 shrink-0">{label}</span>
-        <div className="flex flex-wrap gap-1">{children}</div>
+        <span className="w-20 text-xs text-slate-500 shrink-0">{label}</span>
+        <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
 );

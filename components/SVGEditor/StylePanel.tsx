@@ -64,9 +64,9 @@ const RenameField: React.FC<{ elementId: string }> = ({ elementId }) => {
 };
 
 // ── DeleteButton ─────────────────────────────────────────────────────────────
-const DeleteButton: React.FC<{ elementId: string }> = ({ elementId }) => {
+const DeleteButton: React.FC<{ elementId: string; count: number }> = ({ elementId, count }) => {
     const { t } = useTranslation();
-    const { deleteElement } = useSVGEditorStore();
+    const { deleteElement, deleteSelection } = useSVGEditorStore();
     const [confirming, setConfirming] = useState(false);
 
     return confirming ? (
@@ -80,7 +80,7 @@ const DeleteButton: React.FC<{ elementId: string }> = ({ elementId }) => {
                     {t('actions.cancel')}
                 </button>
                 <button
-                    onClick={() => { deleteElement(elementId); setConfirming(false); }}
+                    onClick={() => { if (count > 1) deleteSelection(); else deleteElement(elementId); setConfirming(false); }}
                     className="flex-1 py-1.5 text-xs bg-red-500 hover:bg-red-600 text-white rounded transition-colors"
                 >
                     {t('actions.delete')}
@@ -93,7 +93,7 @@ const DeleteButton: React.FC<{ elementId: string }> = ({ elementId }) => {
             className="w-full flex items-center justify-center gap-2 py-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 border border-red-200 rounded transition-colors"
         >
             <Trash2 size={13} aria-hidden="true" />
-            {t('svgEditor.deleteElement')}
+            {count > 1 ? `${t('svgEditor.deleteSelected')} (${count})` : t('svgEditor.deleteElement')}
         </button>
     );
 };
@@ -229,6 +229,8 @@ const CitedClassEditor: React.FC<CitedClassEditorProps> = ({
 // ── InlineAttrsPanel — displays presentation attrs for raw SVG elements ──────
 interface InlineAttrsPanelProps {
     elementId: string;
+    /** Every selected element: actions apply to all of them. */
+    targets: string[];
     onConvertToClass?: (declarations: Record<string, string>) => void;
 }
 
@@ -282,7 +284,7 @@ function collectChildFills(el: Element): string[] {
     return [...fills];
 }
 
-const InlineAttrsPanel: React.FC<InlineAttrsPanelProps> = ({ elementId, onConvertToClass }) => {
+const InlineAttrsPanel: React.FC<InlineAttrsPanelProps> = ({ elementId, targets, onConvertToClass }) => {
     const { t } = useTranslation();
     const { svgDocument, updateElementAttributes, stripInlineStyles } = useSVGEditorStore();
     const [confirming, setConfirming] = useState(false);
@@ -296,8 +298,13 @@ const InlineAttrsPanel: React.FC<InlineAttrsPanelProps> = ({ elementId, onConver
     const attrs = collectInlineAttrs(el, t);
     const isGroup = el.tagName.toLowerCase() === 'g';
     const childFills = isGroup ? collectChildFills(el) : [];
+    // Shown when any selected element has inline styles, not only the primary.
+    const anyInline = targets.some(id => {
+        const other = doc.getElementById(id);
+        return !!other && (collectInlineAttrs(other, t).length > 0 || (other.tagName.toLowerCase() === 'g' && collectChildFills(other).length > 0));
+    });
 
-    if (attrs.length === 0 && childFills.length === 0) return null;
+    if (!anyInline) return null;
 
     return (
         <div className="px-4 py-3 space-y-2">
@@ -313,7 +320,7 @@ const InlineAttrsPanel: React.FC<InlineAttrsPanelProps> = ({ elementId, onConver
                             label={a.label}
                             property={a.prop}
                             value={a.value}
-                            onChange={(prop, val) => updateElementAttributes(elementId, { [prop]: val })}
+                            onChange={(prop, val) => updateElementAttributes(targets, { [prop]: val })}
                         />
                     ))}
                 </div>
@@ -366,7 +373,7 @@ const InlineAttrsPanel: React.FC<InlineAttrsPanelProps> = ({ elementId, onConver
                             {t('actions.cancel')}
                         </button>
                         <button
-                            onClick={() => { stripInlineStyles(elementId); setConfirming(false); }}
+                            onClick={() => { stripInlineStyles(targets); setConfirming(false); }}
                             className="flex-1 py-1 text-xs bg-amber-500 hover:bg-amber-600 text-white rounded transition-colors"
                         >
                             {t('svgEditor.removeInlineStyles')}
@@ -388,10 +395,11 @@ const InlineAttrsPanel: React.FC<InlineAttrsPanelProps> = ({ elementId, onConver
 // ── GroupPanel — actions for <g> elements ─────────────────────────────────────
 interface GroupPanelProps {
     elementId: string;
+    targets: string[];
     onOpenPicker: () => void;
 }
 
-const GroupPanel: React.FC<GroupPanelProps> = ({ elementId, onOpenPicker }) => {
+const GroupPanel: React.FC<GroupPanelProps> = ({ elementId, targets, onOpenPicker }) => {
     const { t } = useTranslation();
     const { ungroupElement, stripInlineStyles, svgDocument } = useSVGEditorStore();
     const [confirmStrip, setConfirmStrip] = useState(false);
@@ -432,7 +440,7 @@ const GroupPanel: React.FC<GroupPanelProps> = ({ elementId, onOpenPicker }) => {
                             {t('actions.cancel')}
                         </button>
                         <button
-                            onClick={() => { stripInlineStyles(elementId); setConfirmStrip(false); }}
+                            onClick={() => { stripInlineStyles(targets); setConfirmStrip(false); }}
                             className="flex-1 py-1 text-xs bg-amber-500 hover:bg-amber-600 text-white rounded transition-colors"
                         >
                             {t('svgEditor.removeInlineStyles')}
@@ -460,7 +468,7 @@ const GroupPanel: React.FC<GroupPanelProps> = ({ elementId, onOpenPicker }) => {
 
             {/* Ungroup */}
             <button
-                onClick={() => ungroupElement(elementId)}
+                onClick={() => targets.filter(id => doc.getElementById(id)?.tagName.toLowerCase() === 'g').forEach(id => ungroupElement(id))}
                 className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
             >
                 <Ungroup size={12} aria-hidden="true" />
@@ -560,6 +568,9 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
         removeShapeColor,
         selectElement,
     } = useSVGEditorStore();
+    // Every selected layer: the panel shows the primary, its actions reach all of them.
+    const selectedIds = useSVGEditorStore(s => s.selectedElementIds);
+    const targets = selectedIds.size > 1 ? [...selectedIds] : selectedElementId ? [selectedElementId] : [];
 
     const [currentClasses, setCurrentClasses] = useState<string[]>([]);
     // The nearest classed ancestor paints an unclassed shape; say so, or the
@@ -602,10 +613,16 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
         );
     }
 
-    const handleUncite = (cls: string) => unciteClass(selectedElementId, cls);
-    const handleRestore = (cls: string) => restoreClassToLibrary(selectedElementId, cls);
+    // Selected elements that cite a class (or carry a from-inline rule).
+    const citing = (cls: string) => {
+        if (cls === 'from-inline') return targets.filter(id => overrideMap.get(id)?.has('from-inline'));
+        const doc = svgDocument ? new DOMParser().parseFromString(svgDocument, 'image/svg+xml') : null;
+        return targets.filter(id => doc?.getElementById(id)?.classList.contains(cls));
+    };
+    const handleUncite = (cls: string) => unciteClass(targets, cls);
+    const handleRestore = (cls: string) => restoreClassToLibrary(citing(cls), cls);
     const handleOverrideChange = (cls: string, property: string, value: string) => {
-        setLocalOverride(selectedElementId, cls, { [property]: value });
+        setLocalOverride(citing(cls), cls, { [property]: value });
     };
 
     const handleSaveClass = (styleDef: StyleDefinition) => {
@@ -614,7 +631,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
         // A class saved here is a library class (saveStyleDefinition writes the
         // palette). Renaming a cited class would orphan the elements citing it.
         saveStyleDefinition(editingStyle ? { ...styleDef, selectors: editingStyle.selectors } : styleDef);
-        if (!editingStyle && selectedElementId) citeClass(selectedElementId, className);
+        if (!editingStyle) targets.forEach(id => citeClass(id, className));
         closeEditModal();
     };
 
@@ -643,7 +660,9 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                     {t('svgEditor.properties')}
                 </p>
-                <RenameField elementId={selectedElementId} />
+                {targets.length > 1
+                    ? <p className="text-sm font-medium text-slate-700">{t('svgEditor.multipleSelected', { count: String(targets.length) })}</p>
+                    : <RenameField elementId={selectedElementId} />}
             </div>
 
             <div className="flex-1 overflow-y-auto">
@@ -654,12 +673,14 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                 {/* Group-specific panel */}
                 <GroupPanel
                     elementId={selectedElementId}
+                    targets={targets}
                     onOpenPicker={() => setIsPickerOpen(true)}
                 />
 
                 {/* 2. Inline presentation attributes */}
                 <InlineAttrsPanel
                     elementId={selectedElementId}
+                    targets={targets}
                     onConvertToClass={handleConvertToClass}
                 />
 
@@ -686,7 +707,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold text-amber-700">{t('svgEditor.shapeColor')}</span>
                                 <button
-                                    onClick={() => removeShapeColor(selectedElementId)}
+                                    onClick={() => removeShapeColor(targets)}
                                     className="flex items-center gap-0.5 text-xs text-slate-500 hover:text-red-500 hover:bg-red-50 px-1.5 py-0.5 rounded transition-colors"
                                 >
                                     <X size={9} aria-hidden="true" />
@@ -750,7 +771,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                                     <span className="flex items-center gap-1 text-xs text-amber-600">
                                         {t('svgEditor.fromInlineLabel')}
                                         <button
-                                            onClick={() => restoreClassToLibrary(selectedElementId, 'from-inline')}
+                                            onClick={() => restoreClassToLibrary(citing('from-inline'), 'from-inline')}
                                             className="flex items-center gap-0.5 text-slate-500 hover:text-red-500 hover:bg-red-50 px-1.5 py-0.5 rounded transition-colors"
                                         >
                                             <X size={9} aria-hidden="true" />
@@ -765,7 +786,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
                                             label={prop}
                                             property={prop}
                                             value={val}
-                                            onChange={(p, v) => setLocalOverride(selectedElementId, 'from-inline', { [p]: v })}
+                                            onChange={(p, v) => setLocalOverride(citing('from-inline'), 'from-inline', { [p]: v })}
                                         />
                                     ))}
                                 </div>
@@ -777,14 +798,14 @@ export const StylePanel: React.FC<StylePanelProps> = ({ styleDefs = [], svgSourc
 
             {/* 5. Danger zone */}
             <div id="svg-editor-props-danger" className="border-t border-red-100 px-4 py-3 shrink-0">
-                <DeleteButton elementId={selectedElementId} />
+                <DeleteButton elementId={selectedElementId} count={targets.length} />
             </div>
 
             {/* Style picker modal */}
             <StylePickerModal
                 isOpen={isPickerOpen}
                 onClose={() => setIsPickerOpen(false)}
-                elementId={selectedElementId}
+                elementId={targets}
                 styleDefs={styleDefs}
                 currentClasses={currentClasses}
             />

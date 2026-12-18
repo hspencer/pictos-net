@@ -276,6 +276,7 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
         groupElements,
         ungroupElement,
         deleteElement,
+        deleteSelection,
         clearSelection,
         duplicateElement,
         bringForward,
@@ -292,46 +293,35 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
     if (pathEditMode) return <PathEditToolbar />;
 
     const ids = Array.from(selectedElementIds);
-    const singleId = ids.length === 1 ? ids[0] : (selectedElementIds.size === 0 ? selectedElementId : null);
     const hasSelection = ids.length > 0 || !!selectedElementId;
 
     if (!hasSelection) return null;
 
-    // Check if single selection is a <g> element (for ungroup)
-    const isGroup = (() => {
-        if (!singleId || !svgDocument) return false;
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(svgDocument, 'image/svg+xml');
-        const el = doc.querySelector(`#${CSS.escape(singleId)}`);
-        return el?.tagName.toLowerCase() === 'g';
-    })();
-
     const allIds = ids.length > 0 ? ids : (selectedElementId ? [selectedElementId] : []);
+    // Every action reaches the whole selection. Document order decides the
+    // reorder sequence, so neighbours in the selection keep their relative order.
+    const selDoc = svgDocument ? new DOMParser().parseFromString(svgDocument, 'image/svg+xml') : null;
+    const order = new Map(Array.from(selDoc?.querySelectorAll('[id]') ?? []).map((el, i) => [el.id, i]));
+    const inDocOrder = [...allIds].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    const groupIds = allIds.filter(id => selDoc?.getElementById(id)?.tagName.toLowerCase() === 'g');
 
     const handleGroup = () => {
         if (allIds.length >= 2) groupElements(allIds);
     };
 
-    const handleUngroup = () => {
-        if (singleId && isGroup) ungroupElement(singleId);
-    };
+    const handleUngroup = () => groupIds.forEach(id => ungroupElement(id));
 
     const handleDelete = () => {
-        allIds.forEach(id => deleteElement(id));
-        clearSelection();
+        if (ids.length > 0) deleteSelection();
+        else if (selectedElementId) { deleteElement(selectedElementId); clearSelection(); }
     };
 
-    const handleDuplicate = () => {
-        if (singleId) duplicateElement(singleId);
-    };
+    const handleDuplicate = () => allIds.forEach(id => duplicateElement(id));
 
-    const handleBringForward = () => {
-        if (singleId) bringForward(singleId);
-    };
+    // Topmost first going up, bottommost first going down, so they do not swap among themselves.
+    const handleBringForward = () => [...inDocOrder].reverse().forEach(id => bringForward(id));
 
-    const handleSendBackward = () => {
-        if (singleId) sendBackward(singleId);
-    };
+    const handleSendBackward = () => inDocOrder.forEach(id => sendBackward(id));
 
     // Boolean operation handlers + per-op eligibility (for tooltip / disabled).
     const booleanEligibility = (op: BooleanOp) =>
@@ -400,8 +390,8 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
                     </button>
                 )}
 
-                {/* Ungroup — 1 selected <g> */}
-                {singleId && isGroup && (
+                {/* Ungroup — every selected <g> */}
+                {groupIds.length > 0 && (
                     <button
                         onClick={handleUngroup}
                         className={btnClass}
@@ -415,7 +405,7 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
                     </button>
                 )}
 
-                {(allIds.length >= 2 || (singleId && isGroup)) && divider}
+                {(allIds.length >= 2 || groupIds.length > 0) && divider}
 
                 {/* Boolean operations — multi-selection only */}
                 {/* @see specs/svg-boolean-operations.allium */}
@@ -472,8 +462,8 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
                     </>
                 )}
 
-                {/* Duplicate — single selection */}
-                {singleId && (
+                {/* Duplicate — every selected element */}
+                {allIds.length > 0 && (
                     <button
                         onClick={handleDuplicate}
                         className={btnClass}
@@ -486,8 +476,8 @@ export const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ styleDefs })
                     </button>
                 )}
 
-                {/* Bring Forward / Send Backward — single selection */}
-                {singleId && (
+                {/* Bring Forward / Send Backward — every selected element */}
+                {allIds.length > 0 && (
                     <>
                         <button
                             onClick={handleBringForward}

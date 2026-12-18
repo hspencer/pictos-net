@@ -11,6 +11,7 @@ import type { SVGElement } from '../../stores/svgEditorStore';
 import type { StyleDefinition } from '../../lib/style-editor/lib/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import { StylePickerModal } from './StylePickerModal';
+import { dimensionOf, valueOf } from '../../services/svgFramework';
 
 type DropMode = 'before' | 'after' | 'inside';
 
@@ -215,21 +216,13 @@ function TreeNode({
                         {classText && (
                             <span className="text-xs text-violet-500 truncate font-mono ml-1">{classText}</span>
                         )}
-                        {/* Inline fill indicator for raw SVGs without classes */}
-                        {!classText && styleInfo.inlineFill && (
-                            <div
-                                className="w-3 h-3 rounded-sm border border-slate-300 shrink-0 ml-1"
-                                style={{ backgroundColor: styleInfo.inlineFill }}
-                                title={`fill: ${styleInfo.inlineFill}`}
-                            />
-                        )}
                     </>
                 )}
 
                 {/* Style dots — click to open style picker */}
                 {!isEditingId && (
                     <button
-                        className="ml-auto flex items-center gap-0.5 shrink-0 rounded hover:bg-violet-50 px-0.5 py-0.5 transition-colors"
+                        className="ml-auto flex items-center shrink-0 rounded-full hover:ring-2 hover:ring-violet-200 transition-shadow"
                         title={t('svgEditor.selectStyle')}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -238,30 +231,7 @@ function TreeNode({
                             setIsPickerOpen(true);
                         }}
                     >
-                        {styleInfo.classes.length === 0 ? (
-                            <div className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-slate-300">
-                                <svg width="8" height="8" viewBox="0 0 10 10">
-                                    <circle cx="5" cy="5" r="4" fill="transparent" stroke="#94a3b8" />
-                                    <line x1="2" y1="8" x2="8" y2="2" stroke="#ef4444" strokeWidth="1.4" strokeLinecap="round" />
-                                </svg>
-                            </div>
-                        ) : (
-                            styleInfo.classes.map((cls) => {
-                                const fill = cls.fill ?? 'transparent';
-                                const stroke = cls.stroke ?? (cls.fill ? 'rgba(0,0,0,0.35)' : '#94a3b8');
-                                return (
-                                    <div
-                                        key={cls.name}
-                                        className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-slate-300 bg-white"
-                                        title={`.${cls.name}`}
-                                    >
-                                        <svg width="8" height="8" viewBox="0 0 10 10">
-                                            <circle cx="5" cy="5" r="4" fill={fill} stroke={stroke} />
-                                        </svg>
-                                    </div>
-                                );
-                            })
-                        )}
+                        <StyleSwatch classes={styleInfo.classes} inlineFill={styleInfo.inlineFill} />
                     </button>
                 )}
 
@@ -399,7 +369,8 @@ export default function SemanticTree() {
                     fill: classStyleMap.get(cls)?.fill ?? null,
                     stroke: classStyleMap.get(cls)?.stroke ?? null,
                 }));
-            const inlineFill = node.attributes?.fill || null;
+            // Traces carry their colour inline, as an attribute or in style="fill:…".
+            const inlineFill = node.attributes?.fill || node.attributes?.style?.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i)?.[1].trim() || null;
             return { classes, inlineFill };
         },
         [classStyleMap]
@@ -465,3 +436,38 @@ export default function SemanticTree() {
         </div>
     );
 }
+
+/**
+ * One circle with the element's styles already resolved (the cascade's
+ * result): last fill, last stroke, its width and dash. No classes: an empty
+ * circle crossed out.
+ */
+const StyleSwatch: React.FC<{ classes: { name: string; fill: string | null; stroke: string | null }[]; inlineFill: string | null }> = ({ classes, inlineFill }) => {
+    let fill: string | null = inlineFill, stroke: string | null = null, width = 2, dash: string | undefined;
+    for (const c of classes) {
+        if (c.fill) fill = c.fill;
+        if (c.stroke) stroke = c.stroke;
+        const d = dimensionOf(c.name);
+        if (d === 'stroke-width') width = Number(valueOf(c.name)) || width;
+        if (d === 'stroke-style') dash = valueOf(c.name) === 'dashed' ? '3 2' : valueOf(c.name) === 'dotted' ? '0.1 2.4' : undefined;
+    }
+    const title = classes.map(c => `.${c.name}`).join(' ');
+    if (!fill && !stroke) {
+        return (
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><title>{title}</title>
+                <circle cx="10" cy="10" r="9" fill="none" stroke="#cbd5e1" />
+                <line x1="4" y1="16" x2="16" y2="4" stroke="#ef4444" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+        );
+    }
+    const hasStroke = !!stroke && stroke !== 'none';
+    const sw = hasStroke ? Math.min(width * 0.8, 4) : 0;
+    return (
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><title>{title}</title>
+            {/* A hairline only when there is no stroke, so a white fill still shows. */}
+            <circle cx="10" cy="10" r={10 - Math.max(sw, 1) / 2} fill={fill && fill !== 'none' ? fill : 'transparent'}
+                stroke={hasStroke ? stroke! : 'rgba(0,0,0,0.15)'} strokeWidth={hasStroke ? sw : 1}
+                strokeDasharray={hasStroke ? dash : undefined} strokeLinecap="round" />
+        </svg>
+    );
+};

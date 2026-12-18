@@ -1038,6 +1038,7 @@
     "noFill": "Sin relleno",
     "noStroke": "Sin trazo",
     "none": "Ninguno",
+    "unset": "Sin definir",
     "dark": "oscuro",
     "solid": "continuo",
     "dashed": "discontinuo",
@@ -1096,5 +1097,11 @@
     },
     "fixedWidth": "Grosor fijo: no escala con el dibujo",
     "fixed": "fijo"
+  },
+  "bitmapEdit": {
+    "download": "Descargar para editar en otro programa",
+    "reimport": "Reimportar bitmap editado (mismo tamaño)",
+    "sizeMismatch": "La imagen editada debe medir {expected} px y mide {got} px. Guárdala sin cambiar el tamaño.",
+    "readError": "No se pudo leer la imagen. Usa PNG, JPEG o WebP."
   }
 }
