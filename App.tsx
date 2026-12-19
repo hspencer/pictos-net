@@ -445,6 +445,8 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     message: string;
     onConfirm: () => void;
     confirmLabel?: string;
+    /** Red confirm button, for what cannot be undone. */
+    destructive?: boolean;
     /** Optional second way forward, shown between cancel and confirm. */
     alternative?: { label: string; onSelect: () => void };
   }>({
@@ -1042,8 +1044,9 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     }));
   }, [t]);
 
-  const handleBackupLibraries = useCallback(async () => {
+  const handleBackupLibraries = useCallback(async (): Promise<boolean> => {
     try {
+      flushPendingSave();
       await pendingBitmapWriteRef.current;
       const blob = await libraryService.backupAllLibraries();
       const url = URL.createObjectURL(blob);
@@ -1052,10 +1055,12 @@ const App: React.FC<AppProps> = ({ authUser }) => {
       a.download = libraryService.backupFilename();
       a.click();
       URL.revokeObjectURL(url);
+      return true;
     } catch (err) {
       reportCopyFailure(err);
+      return false;
     }
-  }, [reportCopyFailure]);
+  }, [reportCopyFailure, flushPendingSave]);
 
   const handleRenameLibrary = useCallback((id: string, newName: string) => {
     libraryService.updateLibraryMeta(id, { name: newName, modifiedAt: new Date().toISOString() });
@@ -1095,21 +1100,51 @@ const App: React.FC<AppProps> = ({ authUser }) => {
     }
   }, [reportCopyFailure]);
 
+  const removeLibraries = useCallback((ids: string[]) => {
+    if (activeLibraryId && ids.includes(activeLibraryId)) {
+      // Drop the pending save: closing flushes it, and it would write back what is being deleted.
+      if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
+      pendingSaveRef.current = null;
+      closeLibrary();
+    }
+    ids.forEach(libraryService.deleteLibrary);
+    // Refresh the UI immediately: a hung or failing IndexedDB cleanup must
+    // never make deletion LOOK broken (the index entry is already gone).
+    setLibraryIndex(libraryService.getLibraryIndex());
+    // Binary cleanup is best-effort in the background.
+    Promise.all(ids.flatMap(id => [
+      IndexedDBService.deleteBitmapsForLibrary(id),
+      IndexedDBService.deleteSvgsForLibrary(id),
+    ])).catch(err => console.warn('[deleteLibrary] IDB cleanup failed:', err));
+  }, [activeLibraryId, closeLibrary]);
+
   const handleDeleteLibrary = useCallback(async (id: string) => {
     const meta = libraryService.getLibraryIndex().find(l => l.id === id);
     const confirmMsg = (t('actions.deleteLibraryConfirm') || '¿Eliminar esta librería?').replace('{name}', meta?.name ?? id);
     if (!window.confirm(confirmMsg)) return;
-    libraryService.deleteLibrary(id);
-    // Refresh the UI immediately: a hung or failing IndexedDB cleanup must
-    // never make deletion LOOK broken (the index entry is already gone).
-    if (id === activeLibraryId) closeLibrary();
-    setLibraryIndex(libraryService.getLibraryIndex());
-    // Binary cleanup is best-effort in the background.
-    Promise.all([
-      IndexedDBService.deleteBitmapsForLibrary(id),
-      IndexedDBService.deleteSvgsForLibrary(id),
-    ]).catch(err => console.warn('[deleteLibrary] IDB cleanup failed:', err));
-  }, [t, activeLibraryId, closeLibrary]);
+    removeLibraries([id]);
+  }, [t, removeLibraries]);
+
+  const handleClearWorkspace = useCallback(() => {
+    const ids = libraryService.getLibraryIndex().map(l => l.id);
+    setConfirmDialog({
+      isOpen: true,
+      title: t('home.clearWorkspaceTitle'),
+      message: t('home.clearWorkspaceWarning', { count: ids.length }),
+      confirmLabel: t('home.clearWorkspaceAccept'),
+      destructive: true,
+      // Backing up keeps the dialog open: the decision is still pending.
+      alternative: {
+        label: t('actions.backupLibraries'),
+        onSelect: async () => {
+          if (!await handleBackupLibraries()) {
+            setConfirmDialog(prev => ({ ...prev, message: t('home.clearWorkspaceBackupFailed') }));
+          }
+        },
+      },
+      onConfirm: () => { closeConfirmDialog(); removeLibraries(ids); },
+    });
+  }, [t, handleBackupLibraries, closeConfirmDialog, removeLibraries]);
 
   // ── Hidden example templates (per device) ─────────────────────────────────
   // Template cards ship with the deploy and cannot be deleted, but they can
@@ -3606,6 +3641,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
             onImport={() => libImportRef.current?.click()}
             onImportPhrases={() => homeImportRef.current?.click()}
             onBackup={handleBackupLibraries}
+            onClearWorkspace={handleClearWorkspace}
             onOpenTemplate={loadLibrary}
             onHideTemplate={hideTemplate}
             hiddenTemplateCount={hiddenTemplates.length}
@@ -4094,7 +4130,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
                 onClick={() => {
                   confirmDialog.onConfirm();
                 }}
-                className="px-6 py-2.5 text-sm font-medium text-white bg-violet-950 hover:bg-black transition-all rounded-md shadow-lg"
+                className={`px-6 py-2.5 text-sm font-medium text-white transition-all rounded-md shadow-lg ${confirmDialog.destructive ? 'bg-red-600 hover:bg-red-700' : 'bg-violet-950 hover:bg-black'}`}
               >
                 {confirmDialog.confirmLabel ?? t('actions.confirm')}
               </button>

@@ -474,26 +474,6 @@ export const deleteSvgsForLibrary = async (libraryId: string): Promise<void> => 
   });
 };
 
-// ─── Clear all ───────────────────────────────────────────────────────────────
-
-/**
- * Clear all data from all stores (used by "delete all" action).
- */
-export const clearAllData = async (): Promise<void> => {
-  const db = await initDB();
-  return new Promise((resolve, reject) => {
-    const stores = [STORE_ROWS, STORE_BITMAPS, STORE_SVGS];
-    if (db.objectStoreNames.contains(LEGACY_STORE_SVGS)) stores.push(LEGACY_STORE_SVGS);
-    const transaction = db.transaction(stores, 'readwrite');
-    stores.forEach(name => transaction.objectStore(name).clear());
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-  });
-};
-
-/** @deprecated use clearAllData() */
-export const clearAllBitmaps = clearAllData;
-
 // ─── Storage estimate ────────────────────────────────────────────────────────
 
 export const getStorageEstimate = async (): Promise<{ usage: number; quota: number } | null> => {

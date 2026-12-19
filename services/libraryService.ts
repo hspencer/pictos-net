@@ -394,11 +394,14 @@ export async function importLibraryJson(json: string): Promise<LibraryMeta> {
 export async function backupAllLibraries(): Promise<Blob> {
   const index = getLibraryIndex();
   const zip = new JSZip();
+  const used = new Set<string>();
 
   for (const lib of index) {
     const json = await exportLibraryJson(lib.id);
-    const filename = `${sanitizeFilename(lib.name) || lib.id}.json`;
-    zip.file(filename, json);
+    const base = sanitizeFilename(lib.name) || lib.id;
+    // Libraries may share a name; the id keeps one from replacing the other.
+    zip.file(used.has(base) ? `${base}-${lib.id}.json` : `${base}.json`, json);
+    used.add(base);
   }
 
   return zip.generateAsync({ type: 'blob' });

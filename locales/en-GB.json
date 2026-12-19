@@ -111,7 +111,12 @@
     "workspaceSection": "Workspace",
     "communitySection": "Community libraries",
     "communitySearchPlaceholder": "Search by name or location…",
-    "tutorialPdf": "Tutorial (PDF)"
+    "tutorialPdf": "Tutorial (PDF)",
+    "clearWorkspace": "Clear workspace",
+    "clearWorkspaceTitle": "Clear the workspace?",
+    "clearWorkspaceWarning": "Every library in your workspace ({count}) will be deleted, with its pictograms, images, sequences and boards. This action is irreversible. If anything is valuable, back it up before you accept.",
+    "clearWorkspaceBackupFailed": "The backup could not be created. Nothing has been deleted. If you accept, you will lose every library in your workspace, with no way to recover them.",
+    "clearWorkspaceAccept": "Accept"
   },
   "pipeline": {
     "understand": "Understand",

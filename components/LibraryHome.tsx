@@ -36,6 +36,8 @@ interface LibraryHomeProps {
   onImport: () => void;
   onImportPhrases: () => void;
   onBackup: () => void;
+  /** Ask before deleting every library in the workspace. */
+  onClearWorkspace: () => void;
   onOpenTemplate: (filename: string) => void;
   /** Hide an example template card on this device (localStorage). */
   onHideTemplate: (filename: string) => void;
@@ -341,17 +343,20 @@ function PictosMark({ size = 44 }: { size?: number }) {
 
 // ── HomeActionsCard ────────────────────────────────────────────────────────────
 // First grid cell: the pictos mark plus the home-level library actions
-// (import phrases, import library, back up). Replaces the separate logo card and
+// (import phrases, import library, back up, clear the workspace). Replaces the separate logo card and
 // the old bottom action bar.
 
 function HomeActionsCard({
   onImport,
   onImportPhrases,
   onBackup,
+  onClearWorkspace,
 }: {
   onImport: () => void;
   onImportPhrases: () => void;
   onBackup: () => void;
+  /** Absent when there is nothing to clear. */
+  onClearWorkspace?: () => void;
 }) {
   const { t, lang } = useTranslation();
   const tutorialPdf = lang.startsWith('en')
@@ -361,6 +366,7 @@ function HomeActionsCard({
     { icon: <FileText size={13} />, label: t('home.importPhrases'), onClick: onImportPhrases },
     { icon: <Upload size={13} />, label: t('home.importLibraryFile'), onClick: onImport },
     { icon: <Download size={13} />, label: t('actions.backupLibraries'), onClick: onBackup },
+    ...(onClearWorkspace ? [{ icon: <Trash2 size={13} />, label: t('home.clearWorkspace'), onClick: onClearWorkspace }] : []),
   ];
   return (
     // Compact action list: the card must not outgrow the row and stretch its
@@ -429,6 +435,7 @@ export function LibraryHome({
   onImport,
   onImportPhrases,
   onBackup,
+  onClearWorkspace,
   onOpenTemplate,
   onHideTemplate,
   hiddenTemplateCount,
@@ -530,7 +537,12 @@ export function LibraryHome({
           </div>
         </div>
         <div id="library-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          <HomeActionsCard onImport={onImport} onImportPhrases={onImportPhrases} onBackup={onBackup} />
+          <HomeActionsCard
+            onImport={onImport}
+            onImportPhrases={onImportPhrases}
+            onBackup={onBackup}
+            onClearWorkspace={libraries.length > 0 ? onClearWorkspace : undefined}
+          />
           <CreateLibraryCard onCreate={onCreate} />
           {sortedLibraries.map(lib => (
             <LibraryCard

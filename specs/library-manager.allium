@@ -346,6 +346,22 @@ rule DeleteLibrary {
         -- failure is only logged. The Delete item is red in the "..." menu.
 }
 
+rule ClearWorkspace {
+    when: ClearWorkspaceConfirmed(app)
+    requires: Libraries.count > 0
+    ensures:
+        for library in Libraries:
+            not exists library
+    ensures: app.active_library = null
+
+    @guidance
+        -- "Limpiar área de trabajo" is the last action of the violet card,
+        -- shown only while there are libraries. A modal says that every
+        -- library will be lost and that this is irreversible, and offers
+        -- three ways on: cancel, back up (the modal stays open, and says so
+        -- if the backup fails) and accept, in red. Community templates stay.
+}
+
 -- === Backup and import ===
 
 rule BackupAllLibraries {
@@ -359,7 +375,8 @@ rule BackupAllLibraries {
 
     @guidance
         -- One JSON per library in the DownloadLibrary format, media included,
-        -- named by the sanitised library name. The download fires without a
+        -- named by the sanitised library name, plus the id when another
+        -- library in the same backup already took that name. The download fires without a
         -- blocking progress modal; failures are reported in the log.
 }
 
@@ -550,6 +567,7 @@ surface LibraryHomeScreen {
         LibraryRenamed(library, name)
         DeleteLibraryConfirmed(visitor, library)
         BackupRequested(home) when home.backup_enabled
+        ClearWorkspaceConfirmed(app) when home.backup_enabled
         ImportLibraryRequested(visitor, file)
         PublishedLibraryRequested(visitor, published)
         HomePhraseImportRequested(visitor, file)
