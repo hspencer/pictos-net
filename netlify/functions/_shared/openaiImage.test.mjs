@@ -7,7 +7,14 @@ import { openaiImageRequest, generateOpenAIImage } from './openaiImage.js';
 import { handler as worker } from '../api-openai-worker-background.js';
 import { handler as poll } from '../api-openai-poll.js';
 import { handler as check } from '../api-check.js';
-import { handler as pipeline } from '../api-pipeline-batch-background.js';
+import { handler as pipelineWorker } from '../api-pipeline-batch-background.js';
+
+// The worker starts only jobs api-pipeline-batch-create charged: seed its owner record.
+const pipeline = async (request, context) => {
+  const { jobId, rows } = JSON.parse(request.body);
+  await getBlobStore('pipeline-jobs').setJSON(`owner/job/${jobId}`, { email: 'dev', units: rows.length });
+  return pipelineWorker(request, context);
+};
 import { getBlobStore } from './blobs.js';
 import { MAX_CONTRACT_REPAIRS } from './pipelineContracts.js';
 

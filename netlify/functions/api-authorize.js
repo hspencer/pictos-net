@@ -35,6 +35,17 @@ function corsHeaders(origin) {
 
 const GRANT_TTL_MS = 120000; // 2 min — enough to start the worker
 
+/**
+ * Grants named pipeline-* and batch-* start the batch workers, which do not
+ * charge: api-pipeline-batch-create and api-batch-status mint them after
+ * charging or checking the owner. Minted here, they would let any signed-in
+ * user run a batch outside the daily quota.
+ * Used by: this handler, before writing the grant.
+ */
+export function isReservedGrantId(jobId) {
+  return jobId.length > 200 || /^(pipeline|batch)-/i.test(jobId);
+}
+
 export const handler = async (event, context) => {
   connectBlobs(event);
   const origin = event.headers?.origin || '';
@@ -58,6 +69,9 @@ export const handler = async (event, context) => {
   try { ({ jobId } = JSON.parse(event.body || '{}')); } catch { /* handled below */ }
   if (!jobId || typeof jobId !== 'string') {
     return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing jobId' }) };
+  }
+  if (isReservedGrantId(jobId)) {
+    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid jobId' }) };
   }
 
   const email = isLocalDev ? 'dev' : user.email;

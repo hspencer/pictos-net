@@ -8,7 +8,14 @@ import { handler as nlu } from '../api-gemini-nlu.js';
 import { handler as structure } from '../api-gemini-structure.js';
 import { handler as image, geminiNoImageDiagnosis } from '../api-gemini-worker-background.js';
 import { handler as recraft } from '../api-recraft-worker-background.js';
-import { handler as pipeline } from '../api-pipeline-batch-background.js';
+import { handler as pipelineWorker } from '../api-pipeline-batch-background.js';
+
+// The worker starts only jobs api-pipeline-batch-create charged: seed its owner record.
+const pipeline = async (request, context) => {
+  const { jobId, rows } = JSON.parse(request.body);
+  await getBlobStore('pipeline-jobs').setJSON(`owner/job/${jobId}`, { email: 'dev', units: rows.length });
+  return pipelineWorker(request, context);
+};
 import { getBlobStore } from './blobs.js';
 import { MODEL_CATALOG } from './modelCatalog.js';
 
@@ -214,4 +221,19 @@ test('canonical rejection retains known provider usage and returned model for ba
     assert.equal(error.actualModel, 'actual-snapshot'); assert.equal(error.provider, 'claude'); assert.equal(error.attempts, 1);
     return true;
   });
+});
+
+test('the batch worker does not start a job that create never charged', async () => {
+  const upstream = mock.method(globalThis, 'fetch', async () => Response.json({}));
+  const rows = [{ rowId: 'a', utterance: 'Beber' }, { rowId: 'b', utterance: 'Comer' }];
+  const store = getBlobStore('pipeline-jobs');
+  // No owner record at all.
+  await pipelineWorker(event({ libraryId: 'unpaid-library', jobId: 'unpaid-job', rows, config: {} }), {});
+  assert.equal((await store.get('unpaid-library/state', { type: 'json' })).error, 'Unauthorized');
+  // More rows than were charged.
+  await store.setJSON('owner/job/short-job', { email: 'dev', units: 1 });
+  await pipelineWorker(event({ libraryId: 'short-library', jobId: 'short-job', rows, config: {} }), {});
+  assert.equal((await store.get('short-library/state', { type: 'json' })).error, 'Unauthorized');
+  assert.equal(upstream.mock.callCount(), 0);
+  mock.restoreAll();
 });

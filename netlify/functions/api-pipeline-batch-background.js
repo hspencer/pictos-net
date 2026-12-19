@@ -141,6 +141,18 @@ export const handler = async (event, context) => {
   }
 
   const email = user.email ?? 'dev';
+  // A grant says who is calling, not that create charged this job: the owner
+  // record does, and it also bounds how many rows were paid for.
+  const owner = await jobs.get(`owner/job/${jobId}`, { type: 'json', consistency: 'strong' }).catch(() => null);
+  if (owner?.email !== email || rows.length > (owner.units ?? 0)) {
+    console.warn(`[pipeline-batch] job ${jobId} has no matching owner record; not started`);
+    await jobs.setJSON(`${libraryId}/state`, {
+      id: jobId, libraryId, state: 'failed', error: 'Unauthorized',
+      rowCount: rows.length, rowIds: rows.map(r => r.rowId),
+      succeededCount: 0, failedCount: rows.length,
+    }).catch(() => {});
+    return;
+  }
   // Same resolution as create and the app: unset fields follow the catalog default.
   const genModel = configuredModelId(config, 3);
   const imageProvider = modelSupportsPhase(genModel, 3) ? getModelProvider(genModel) : null;
@@ -151,8 +163,7 @@ export const handler = async (event, context) => {
   if (!imageProvider) {
     console.error(`[pipeline-batch] Unsupported generation model: ${genModel}`);
     // Nothing ran: return what create charged (read from its owner record, not the body).
-    const owner = await jobs.get(`owner/job/${jobId}`, { type: 'json' }).catch(() => null);
-    if (owner?.email === email) await refundUnitsOnce(email, owner.units ?? 0, `pipeline:${jobId}:unstarted`, 'unsupported_model');
+    await refundUnitsOnce(email, owner.units ?? 0, `pipeline:${jobId}:unstarted`, 'unsupported_model');
     await jobs.setJSON(`${libraryId}/state`, {
       id: jobId, libraryId, state: 'failed',
       error: `Unsupported generation model: ${genModel}`,
