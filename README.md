@@ -126,7 +126,7 @@ El espejo recibe la instantánea del commit actual que produce `scripts/export-s
 | Repositorio | Descripción |
 |---|---|
 | [PictoNet](https://github.com/mediafranca/PictoNet) (archivado) | Modelo de lenguaje para escribir pictogramas vectoriales (SVG). En pausa mientras se reúnen ejemplos: las librerías de PICTOS están pensadas como su insumo de entrenamiento, sujeto a los derechos y consentimientos de cada librería |
-| [PICTOS Index](https://github.com/mediafranca/pictos-index) | Evaluación de la calidad comunicativa de librerías de pictogramas (antes ICAP) |
+| [Índice PICTOS](https://github.com/mediafranca/pictos-index) | Evaluación de la calidad comunicativa de librerías de pictogramas (antes ICAP) |
 | [pictos.cl](https://pictos.cl) | Plataforma de apoyos visuales para servicios públicos (Núcleo Accesibilidad PUCV) |
 
 
@@ -223,7 +223,7 @@ El código se publica bajo [Apache-2.0](LICENSE). Los esquemas de `schemas/` y l
   <img src="https://raw.githubusercontent.com/mediafranca/mediafranca.github.io/refs/heads/main/assets/logo/mf.svg" width="72" alt="MediaFranca">
   <p>
     <a href="https://github.com/hspencer/pictos-net">PICTOS</a> ·
-    <a href="https://github.com/mediafranca/pictos-index">PICTOS Index</a> ·
+    <a href="https://github.com/mediafranca/pictos-index">Índice PICTOS</a> ·
     <a href="https://github.com/mediafranca/pictos-nlu-schema">NLU Schema</a> ·
     <a href="https://github.com/mediafranca/pictos-composition-schema">Composition Schema</a> ·
     <a href="https://github.com/mediafranca/pictos-svg-schema">SVG Schema</a> ·

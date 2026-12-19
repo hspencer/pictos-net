@@ -1172,7 +1172,7 @@
       "copy": "Copiar enlace",
       "copied": "Copiado",
       "visit": "Ver la librería",
-      "evaluate": "Desde esa página cualquiera puede abrirla en PICTOS o evaluarla en PICTOS Index."
+      "evaluate": "Desde esa página cualquiera puede abrirla en PICTOS o evaluarla en el Índice PICTOS."
     },
     "sendingParts": "Compartiendo la librería: {done} de {total} partes listas…",
     "errors": {
