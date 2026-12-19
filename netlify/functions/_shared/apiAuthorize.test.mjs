@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isReservedGrantId } from './api-authorize.js';
+import { isReservedGrantId } from '../api-authorize.js';
 
 test('grants that start a batch worker cannot be minted through api-authorize', () => {
   for (const id of ['pipeline-pb-1', 'batch-3f2a', 'PIPELINE-x', 'x'.repeat(201)]) {
