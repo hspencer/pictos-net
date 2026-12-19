@@ -4130,6 +4130,7 @@ const App: React.FC<AppProps> = ({ authUser }) => {
         <ShareLibraryModal
           config={config}
           rows={rows}
+          previousUrls={libraryService.getLibraryIndex().find(l => l.id === activeLibraryId)?.sharedUrls}
           onClose={() => setShowShareModal(false)}
           onFixField={field => {
             setShowShareModal(false);

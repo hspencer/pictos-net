@@ -1,32 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Check, AlertTriangle, ExternalLink, Users, Loader2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { X, Check, AlertTriangle, Copy, ExternalLink, Users, Loader2 } from 'lucide-react';
 import type { GlobalConfig, RowData } from '../types';
 import { useTranslation } from '../hooks/useTranslation';
 import { useDialogA11y } from '../hooks/useDialogA11y';
-import { BTN_PRIMARY, BTN_SECONDARY } from './ui/classes';
-import { validBitmap, validRawSvg, validStructuredSvg } from '../utils/rowArtifacts';
+import { BTN_PRIMARY, BTN_SECONDARY, FIELD } from './ui/classes';
+import { CATALOGUE_EN, CATALOGUE_ES, CatalogueError, PART_MAX_IMAGES, TRAINING_TERMS_VERSION, compareWithPublished, findPublished, libraryPage, publishPart, publishedId, shareableRows, splitParts, type VersionLookup } from '../services/catalogueService';
 import { translations } from '../locales';
 
 /**
- * "Compartir librería con la comunidad": readiness review and hand-off to the
- * community catalogue. Spec: specs/community-sharing.allium. The catalogue
- * (pictos-uploader) validates again and publishes; nothing is published here.
+ * "Compartir librería con la comunidad": readiness review, comparison with the
+ * version already published, and confirmation with the permanent address.
+ * Everything happens here; the catalogue is only opened if the person wants to
+ * visit the library. Spec: specs/community-sharing.allium.
  */
 
-const CATALOGUE_ES = 'https://librerias.pictos.net';
-const CATALOGUE_EN = 'https://libraries.pictos.net';
-const CATALOGUE_ORIGINS = [CATALOGUE_ES, CATALOGUE_EN];
 export const SHAREABLE_LICENCES = ['cc0', 'cc-by', 'cc-by-sa'];
-export const TRAINING_TERMS_VERSION = 'v1';
-// Catalogue limits; a larger library is shared in parts.
-const PART_MAX_IMAGES = 100;
-const PART_MAX_BYTES = 15_000_000;
-// The catalogue announces itself when it can receive a library.
-const HANDOFF_WAIT_MS = 20_000;
-
 export type ShareField = 'field-author' | 'field-credits' | 'field-license' | 'field-geo' | 'field-domain-context';
-
-const hasImage = (r: RowData) => !!(validBitmap(r) || validStructuredSvg(r) || validRawSvg(r));
 
 /** Placeholders and automatic names in every interface language. */
 const generatedName = (name: string) => {
@@ -36,47 +25,38 @@ const generatedName = (name: string) => {
     .some((suffix: string) => name.trimEnd().endsWith(`(${suffix})`)));
 };
 
-function splitParts(rows: RowData[]): RowData[][] {
-  const parts: RowData[][] = [];
-  let current: RowData[] = [];
-  let bytes = 0;
-  for (const row of rows) {
-    const size = JSON.stringify(row).length;
-    if (current.length && (current.length >= PART_MAX_IMAGES || bytes + size > PART_MAX_BYTES)) {
-      parts.push(current);
-      current = [];
-      bytes = 0;
-    }
-    current.push(row);
-    bytes += size;
-  }
-  if (current.length) parts.push(current);
-  return parts;
-}
-
 interface Props {
   config: GlobalConfig;
   rows: RowData[];
+  /** Addresses from an earlier share, one per part. */
+  previousUrls?: string[];
   onClose: () => void;
   onFixField: (field: ShareField) => void;
   onShared: (urls: string[]) => void;
 }
 
-type Phase = 'review' | 'sending' | 'done' | 'unavailable';
+type Phase = 'review' | 'compare' | 'done';
 
-const ShareLibraryModal: React.FC<Props> = ({ config, rows, onClose, onFixField, onShared }) => {
+const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClose, onFixField, onShared }) => {
   const { t, lang } = useTranslation();
-  const { dialogProps } = useDialogA11y({ isOpen: true, onClose, labelledBy: 'share-title' });
   const [personalDataChecked, setPersonalDataChecked] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [phase, setPhase] = useState<Phase>('review');
-  const [sentParts, setSentParts] = useState(0);
-  const [urls, setUrls] = useState<string[]>([]);
-  const cleanup = useRef<() => void>(() => {});
-  useEffect(() => () => cleanup.current(), []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  // Publishing cannot be called back halfway, so the dialog stays until it answers.
+  const close = () => { if (!busy) onClose(); };
+  const { dialogProps } = useDialogA11y({ isOpen: true, onClose: close, labelledBy: 'share-title' });
+  const [lookup, setLookup] = useState<VersionLookup | null>(null);
+  const [choice, setChoice] = useState<'replace' | 'apart' | ''>(''); // never preselected
+  const [name, setName] = useState(config.name);
+  const [copied, setCopied] = useState('');
+  // Parts already published: a retry continues after them.
+  const [published, setPublished] = useState<string[]>([]);
+  const replaced = useRef(false);
 
   const catalogue = lang.startsWith('en') ? CATALOGUE_EN : CATALOGUE_ES;
-  const shared = useMemo(() => rows.filter(hasImage), [rows]);
+  const shared = useMemo(() => shareableRows(rows), [rows]);
   const parts = useMemo(() => splitParts(shared), [shared]);
   const licenceOk = SHAREABLE_LICENCES.includes(config.license);
   const licenceKind = config.license === 'copyright' ? 'copyright' : config.license?.startsWith('cc-by-nc') ? 'nc' : null;
@@ -94,46 +74,71 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, onClose, onFixField,
   const ready = items.every(i => i.ok);
   const canSend = ready && personalDataChecked && termsAccepted;
 
-  const send = () => {
-    setPhase('sending');
-    const tab = window.open(`${catalogue}/?desde=pictos`, '_blank');
-    if (!tab) { setPhase('unavailable'); return; }
-    const published: string[] = [];
-    let next = 0;
-    let target = catalogue;
-    const offer = () => {
-      const part = parts[next];
-      const name = parts.length > 1 ? t('communityShare.partName', { name: config.name, n: next + 1, total: parts.length }) : config.name;
-      tab.postMessage({
-        type: 'pictos-library-offer',
-        part: next + 1,
-        parts: parts.length,
-        termsVersion: TRAINING_TERMS_VERSION,
-        library: { name, config: { ...config, name }, rows: part },
-      }, target); // never '*': the library goes only to the catalogue that announced itself
-    };
-    const timer = window.setTimeout(() => { if (!next && !published.length) setPhase('unavailable'); }, HANDOFF_WAIT_MS);
-    const onMessage = (e: MessageEvent) => {
-      if (e.source !== tab || !CATALOGUE_ORIGINS.includes(e.origin)) return;
-      const data = e.data as { type?: string; url?: string };
-      if (data?.type === 'pictos-catalogue-ready') {
-        window.clearTimeout(timer);
-        target = e.origin;
-        offer();
-      } else if (data?.type === 'pictos-catalogue-published' && typeof data.url === 'string'
-        && CATALOGUE_ORIGINS.some(o => data.url!.startsWith(`${o}/`))) {
-        published.push(data.url);
-        setSentParts(published.length);
-        next += 1;
-        if (next < parts.length) { offer(); return; }
-        setUrls(published);
-        setPhase('done');
-        onShared(published);
-        cleanup.current();
+  const partName = (base: string, index: number) => parts.length > 1 ? t('communityShare.partName', { name: base, n: index + 1, total: parts.length }) : base;
+  const errorText = (e: unknown) => {
+    const reason = e instanceof CatalogueError ? e.reason : 'network';
+    return t(`communityShare.errors.${reason}`, { detail: e instanceof Error ? e.message : '' });
+  };
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError('');
+    try { await action(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+
+  const publish = async (base: string, mode: 'new' | 'replace', first: VersionLookup['match']) => {
+    const ids = [...published];
+    let unchanged = 0;
+    for (let i = ids.length; i < parts.length; i++) {
+      const previous = mode === 'replace' ? publishedId(previousUrls?.[i]) : undefined;
+      const match = i === 0 ? first : (await findPublished(config, partName(base, i), previous)).match;
+      try {
+        ids.push(await publishPart(config, partName(base, i), parts[i], mode === 'replace' && match ? match : undefined));
+      } catch (e) {
+        if (!(e instanceof CatalogueError && e.reason === 'version-same' && match)) throw e;
+        if (++unchanged === parts.length) throw e; // nothing at all to update
+        ids.push(match.id);
       }
-    };
-    window.addEventListener('message', onMessage);
-    cleanup.current = () => { window.removeEventListener('message', onMessage); window.clearTimeout(timer); };
+      setPublished([...ids]);
+    }
+    replaced.current = mode === 'replace';
+    onShared(ids.map(id => libraryPage(id)));
+    setPhase('done');
+  };
+
+  const compare = async (found: VersionLookup) => { setLookup(found); setChoice(''); setPhase('compare'); };
+  const send = () => run(async () => {
+    if (published.length) return publish(name, replaced.current ? 'replace' : 'new', null);
+    const found = await findPublished(config, partName(config.name, 0), publishedId(previousUrls?.[0]));
+    if (found.match || found.namesakes.length) return compare(found);
+    return publish(config.name, 'new', null);
+  });
+  const confirmChoice = () => run(async () => {
+    if (published.length) return publish(name, replaced.current ? 'replace' : 'new', null);
+    if (!lookup) return;
+    try {
+      if (lookup.match && choice === 'replace') {
+        replaced.current = true;
+        return await publish(config.name, 'replace', lookup.match);
+      }
+      const base = name.trim();
+      // Another name must really tell them apart.
+      const found = await findPublished(config, partName(base, 0));
+      if (found.match) { setError(t('communityShare.compare.nameTaken')); return; }
+      replaced.current = false;
+      await publish(base, 'new', null);
+    } catch (e) {
+      // Someone updated it meanwhile: show the comparison again, with the reason.
+      if (e instanceof CatalogueError && e.reason === 'version-changed' && !published.length) await compare(await findPublished(config, partName(config.name, 0), publishedId(previousUrls?.[0])));
+      throw e;
+    }
+  });
+  const match = lookup?.match;
+  const difference = useMemo(() => match ? compareWithPublished(match, config, shared) : null, [match, config, shared]);
+  const canConfirm = published.length > 0 || !match || choice === 'replace' || (choice === 'apart' && !!name.trim() && name.trim() !== config.name.trim());
+
+  const copy = async (url: string) => {
+    try { await navigator.clipboard.writeText(url); setCopied(url); }
+    catch { (document.getElementById(`share-${publishedId(url)}`) as HTMLInputElement | null)?.select(); }
   };
 
   return (
@@ -143,26 +148,80 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, onClose, onFixField,
           <h2 id="share-title" className="text-lg font-semibold text-slate-900 flex items-center gap-2">
             <Users size={18} className="text-violet-700" aria-hidden="true" /> {t('communityShare.title')}
           </h2>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 p-1" aria-label={t('actions.close')}>
+          <button type="button" onClick={close} disabled={busy} className="text-slate-400 hover:text-slate-700 p-1" aria-label={t('actions.close')}>
             <X size={20} />
           </button>
         </div>
 
         <div className="overflow-y-auto px-6 py-5 space-y-5 text-sm text-slate-700 leading-relaxed">
           {phase === 'done' ? (
-            <div className="space-y-3" role="status">
-              <p className="flex items-center gap-2 font-semibold text-emerald-700"><Check size={18} aria-hidden="true" /> {t('communityShare.done.title')}</p>
-              <p>{t('communityShare.done.where')} <a href={catalogue} target="_blank" rel="noopener noreferrer" className="text-violet-700 font-medium underline">{catalogue.replace('https://', '')}</a></p>
-              <ul className="space-y-1">
-                {urls.map((u, i) => (
-                  <li key={u}>
-                    <a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-violet-700 underline break-all">
-                      {urls.length > 1 ? t('communityShare.partName', { name: config.name, n: i + 1, total: urls.length }) : config.name} <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                  </li>
-                ))}
+            <div className="space-y-4">
+              <p role="status" className="flex items-center gap-2 font-semibold text-emerald-700"><Check size={18} aria-hidden="true" /> {t(replaced.current ? 'communityShare.done.replaced' : 'communityShare.done.title')}</p>
+              <p>{t(published.length > 1 ? 'communityShare.done.addresses' : 'communityShare.done.address')}</p>
+              <ul className="space-y-3">
+                {published.map((id, i) => {
+                  const url = libraryPage(id, catalogue);
+                  return (
+                    <li key={id} className="space-y-1">
+                      <label htmlFor={`share-${id}`} className="font-medium text-slate-800">{partName(name, i)}</label>
+                      <div className="flex flex-wrap gap-2">
+                        <input id={`share-${id}`} readOnly value={url} onFocus={e => e.currentTarget.select()} className={`${FIELD} flex-1 min-w-[14rem]`} />
+                        <button type="button" onClick={() => copy(url)} className={BTN_SECONDARY}>
+                          {copied === url ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {t(copied === url ? 'communityShare.done.copied' : 'communityShare.done.copy')}
+                        </button>
+                        <a href={url} target="_blank" rel="noopener noreferrer" className={BTN_SECONDARY}><ExternalLink size={14} aria-hidden="true" /> {t('communityShare.done.visit')}</a>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
               <p className="text-slate-500">{t('communityShare.done.evaluate')}</p>
+            </div>
+          ) : phase === 'compare' ? (
+            <div className="space-y-4">
+              {match && difference && (
+                <>
+                  <section aria-labelledby="share-compare" className="bg-violet-50 border border-violet-200 p-4 space-y-2">
+                    <h3 id="share-compare" className="font-semibold text-violet-950">{t('communityShare.compare.title')}</h3>
+                    <p>
+                      {t('communityShare.compare.counts', { published: match.count, date: new Date(match.updatedAt).toLocaleDateString(lang, { dateStyle: 'long' }), draft: shared.length })}{' '}
+                      <a href={libraryPage(match.id, catalogue)} target="_blank" rel="noopener noreferrer" className="text-violet-700 underline">{t('communityShare.compare.view')}</a>
+                    </p>
+                    {shared.length < match.count && <p className="text-amber-800 font-medium">{t('communityShare.compare.fewer')}</p>}
+                    {([['added', difference.added], ['removed', difference.removed]] as const).map(([key, phrases]) => phrases.length > 0 && (
+                      <details key={key}>
+                        <summary className="cursor-pointer font-medium">{t(`communityShare.compare.${key}`)} ({phrases.length})</summary>
+                        <ul className="list-disc pl-5 max-h-48 overflow-y-auto">{phrases.map(p => <li key={p}>{p}</li>)}</ul>
+                      </details>
+                    ))}
+                    {difference.changed.length > 0 && (
+                      <details>
+                        <summary className="cursor-pointer font-medium">{t('communityShare.compare.changed')} ({difference.changed.length})</summary>
+                        <ul className="list-disc pl-5">{difference.changed.map(c => <li key={c.field}><strong>{t(`communityShare.items.${c.field}`)}</strong>: {(c.field === 'licence' ? c.before.toUpperCase() : c.before) || '—'} → {(c.field === 'licence' ? c.after.toUpperCase() : c.after) || '—'}</li>)}</ul>
+                      </details>
+                    )}
+                  </section>
+                  <fieldset className="space-y-3" disabled={busy || published.length > 0}>
+                    <legend className="font-semibold text-slate-900 mb-2">{t('communityShare.compare.question')}</legend>
+                    {(['replace', 'apart'] as const).map(value => (
+                      <label key={value} className="flex items-start gap-2 cursor-pointer">
+                        <input type="radio" name="share-choice" className="mt-1" checked={choice === value} onChange={() => { setChoice(value); setError(''); }} />
+                        <span><span className="font-medium text-slate-900">{t(`communityShare.compare.${value}`)}</span><br /><span className="text-xs text-slate-500">{t(`communityShare.compare.${value}Hint`)}</span></span>
+                      </label>
+                    ))}
+                    {choice === 'apart' && (
+                      <label className="block pl-6">
+                        <span className="text-xs font-medium">{t('communityShare.items.name')}</span>
+                        <input autoFocus value={name} maxLength={180} onChange={e => setName(e.target.value)} className={FIELD} />
+                      </label>
+                    )}
+                  </fieldset>
+                </>
+              )}
+              {lookup?.namesakes.map(other => (
+                <p key={other.id}>{t('communityShare.compare.namesake', { author: other.author })}{' '}
+                  <a href={libraryPage(other.id, catalogue)} target="_blank" rel="noopener noreferrer" className="text-violet-700 underline">{t('communityShare.compare.view')}</a></p>
+              ))}
             </div>
           ) : (
             <>
@@ -226,25 +285,24 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, onClose, onFixField,
                 </label>
               </section>
 
-              {phase === 'sending' && (
-                <p role="status" className="flex items-center gap-2 text-violet-800">
-                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                  {t('communityShare.sending', { catalogue: catalogue.replace('https://', ''), done: sentParts, total: parts.length })}
-                </p>
-              )}
-              {phase === 'unavailable' && (
-                <p role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-800">{t('communityShare.unavailable', { catalogue: catalogue.replace('https://', '') })}</p>
-              )}
             </>
           )}
+          {busy && (
+            <p role="status" className="flex items-center gap-2 text-violet-800">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              {parts.length > 1 ? t('communityShare.sendingParts', { done: published.length, total: parts.length }) : t('communityShare.sending')}
+            </p>
+          )}
+          {error && <p role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-800">{error}</p>}
         </div>
 
         <div className="border-t border-slate-200 px-6 py-4 flex justify-end gap-3">
-          <button type="button" onClick={onClose} className={BTN_SECONDARY}>{phase === 'done' ? t('actions.close') : t('actions.cancel')}</button>
-          {phase !== 'done' && (
-            <button type="button" onClick={send} disabled={!canSend || phase === 'sending'} className={BTN_PRIMARY}>
-              {t('communityShare.send')}
-            </button>
+          <button type="button" onClick={close} disabled={busy} className={BTN_SECONDARY}>{phase === 'done' ? t('actions.close') : t('actions.cancel')}</button>
+          {phase === 'review' && (
+            <button type="button" onClick={send} disabled={!canSend || busy} className={BTN_PRIMARY}>{t('communityShare.send')}</button>
+          )}
+          {phase === 'compare' && (
+            <button type="button" onClick={confirmChoice} disabled={!canConfirm || busy} className={BTN_PRIMARY}>{t(choice === 'replace' ? 'communityShare.compare.confirmReplace' : 'communityShare.send')}</button>
           )}
         </div>
       </div>

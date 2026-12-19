@@ -1158,12 +1158,42 @@
     "personalData": "Revisé que las frases y el contexto de uso no contengan datos personales, como nombres reales de personas usuarias.",
     "terms": "Acepto que esta librería se use para entrenar un modelo de pesos abiertos que genere pictogramas (términos {version}).",
     "send": "Compartir",
-    "sending": "Esperando a {catalogue}… Revisa y publica en la pestaña que se abrió ({done} de {total} partes publicadas).",
-    "unavailable": "{catalogue} todavía no puede recibir librerías desde PICTOS. Mientras tanto, puedes exportar la librería y subir el archivo en el catálogo.",
+    "sending": "Compartiendo la librería…",
     "done": {
       "title": "La librería se compartió con la comunidad.",
-      "where": "Puedes encontrarla en",
-      "evaluate": "Desde el catálogo cualquiera puede abrirla en PICTOS o evaluarla en PICTOS Index."
+      "replaced": "La versión publicada se actualizó. Su dirección es la misma de antes.",
+      "address": "Esta es su dirección permanente. Puedes copiarla para compartirla con otras personas.",
+      "addresses": "Estas son sus direcciones permanentes, una por parte. Puedes copiarlas para compartirlas con otras personas.",
+      "copy": "Copiar enlace",
+      "copied": "Copiado",
+      "visit": "Ver la librería",
+      "evaluate": "Desde esa página cualquiera puede abrirla en PICTOS o evaluarla en PICTOS Index."
+    },
+    "sendingParts": "Compartiendo la librería: {done} de {total} partes listas…",
+    "errors": {
+      "network": "No pudimos comunicarnos con el catálogo. Tu librería no se perdió: inténtalo de nuevo en un momento.",
+      "quota": "Se alcanzó por hoy el límite de librerías que se pueden compartir. Inténtalo mañana.",
+      "rejected": "El catálogo no aceptó la librería. {detail}",
+      "version-exists": "Esta librería ya está publicada. Cierra esta ventana y vuelve a compartirla para comparar las versiones.",
+      "version-changed": "La versión publicada cambió mientras la revisabas. Compara de nuevo antes de decidir.",
+      "version-same": "Tu librería es igual a la que ya está publicada: no hay nada que actualizar."
+    },
+    "compare": {
+      "title": "Esta librería ya está publicada",
+      "counts": "Ya existe una versión con {published} pictogramas, actualizada el {date}. La que vas a compartir tiene {draft}.",
+      "view": "Ver la librería publicada",
+      "fewer": "La nueva versión tiene menos pictogramas que la publicada.",
+      "added": "Frases nuevas",
+      "removed": "Frases que ya no están",
+      "changed": "Datos que cambian",
+      "question": "¿Qué quieres hacer?",
+      "replace": "Reemplazar la versión publicada",
+      "replaceHint": "La dirección y los enlaces se mantienen. Úsalo si eres parte de sus autores; la administración conserva la versión anterior.",
+      "apart": "Publicar como otra librería",
+      "apartHint": "Escribe un nombre que las distinga, por ejemplo agregando el lugar o para quién es. El nombre en tu área de trabajo no cambia.",
+      "confirmReplace": "Reemplazar",
+      "namesake": "Hay otra librería con este nombre, de {author}. La tuya se publicará aparte.",
+      "nameTaken": "También hay una librería tuya publicada con ese nombre. Escribe otro."
     }
   }
 }

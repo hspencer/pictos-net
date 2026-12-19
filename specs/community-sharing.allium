@@ -7,10 +7,14 @@
 --   - The "Compartir librería con la comunidad" action of the open library
 --   - The readiness review: what a library must have before it can be shared
 --   - Licence compatibility, with the reason a licence is refused
---   - Hand-off of the library to the catalogue, and the published marker
+--   - Publishing from the same dialog, without leaving pictos.net, the
+--     permanent address to copy or visit, and the published marker
 -- Excludes:
 --   - Validation and publication themselves: the catalogue performs them
 --     (pictos-uploader/specs/libraries.allium, rule PublishCompleteLibrary)
+--   - Recognising a library that is already published and replacing it: the
+--     catalogue decides (its rules FindPublishedVersion and
+--     ReplacePublishedVersion); this dialog shows the comparison and asks
 --   - Evaluation: PICTOS Index is opened from the catalogue, never from
 --     pictos.net (decided 2026-12-18)
 --   - Training the open-weights model; only the consent that makes a
@@ -69,7 +73,9 @@ external entity LibrarySettings {
 -- browser until the person sends the library from here.
 entity SharingReview {
     settings: LibrarySettings
-    status: reviewing | handed_off | cancelled
+    status: reviewing | comparing | publishing | shared | cancelled
+    choice: replace | publish_apart?    -- never preselected
+    published_name: String              -- differs from settings.name only when published apart
     personal_data_reviewed: Boolean     -- the person confirms phrases and context carry no personal data
     terms_accepted: Boolean             -- the training notice, see TrainingTerms
     terms_version: String
@@ -100,9 +106,13 @@ entity SharingReview {
     parts: SharedPart with review = this
 
     transitions status {
-        reviewing -> handed_off
+        reviewing -> comparing
+        reviewing -> publishing
+        comparing -> publishing
+        publishing -> shared
         reviewing -> cancelled
-        terminal: handed_off, cancelled
+        comparing -> cancelled
+        terminal: shared, cancelled
     }
 }
 
@@ -111,15 +121,14 @@ entity SharingReview {
 entity SharedPart {
     review: SharingReview
     index: Integer              -- 1-based, in library order
-    status: pending | offered | published
+    status: pending | published
     public_url: String when status = published
 
     is_last: index = review.part_count
-    title: part_title(review.settings.name, index, review.part_count)
+    title: part_title(review.published_name, index, review.part_count)
 
     transitions status {
-        pending -> offered
-        offered -> published
+        pending -> published
         terminal: published
     }
 }
@@ -127,7 +136,7 @@ entity SharedPart {
 -- What pictos.net remembers about a shared library.
 entity SharedMarker {
     library: manager/Library
-    public_urls: List<String>   -- stable /files/<uuid>.json addresses, one per part
+    public_urls: List<String>   -- permanent pages /biblioteca/<uuid>, one per part
     shared_at: Timestamp
 
     changed_since: library.modified_at > shared_at
@@ -159,6 +168,7 @@ rule OpenSharingReview {
     ensures: SharingReview.created(
         settings: settings,
         status: reviewing,
+        published_name: settings.name,
         personal_data_reviewed: false,
         terms_accepted: false,
         terms_version: current_training_terms_version()
@@ -206,40 +216,61 @@ rule AcceptTrainingTerms {
     ensures: review.terms_accepted = true
 }
 
-rule HandOffToCatalogue {
-    when: SendToCatalogueRequested(visitor, review)
+rule ShareNewLibrary {
+    when: ShareConfirmed(visitor, review)
     requires: review.status = reviewing
     requires: review.can_send
-    ensures: review.status = handed_off
+    requires: published_version(review) = null and not has_namesakes(review)
+    ensures: review.status = publishing
+    ensures: PublishingStarted(review)
+}
+
+-- The catalogue already has this library, or another one with the same name.
+rule ShowPublishedVersion {
+    when: ShareConfirmed(visitor, review)
+    requires: review.status = reviewing
+    requires: review.can_send
+    requires: published_version(review) != null or has_namesakes(review)
+    ensures: review.status = comparing
+    @guidance
+        -- published_version asks the catalogue, passing the address from an
+        -- earlier share so that a renamed library is still recognised.
+}
+
+rule ReplacePublished {
+    when: ReplacementChosen(visitor, review)
+    requires: review.status = comparing
+    requires: published_version(review) != null
+    ensures: review.choice = replace
+    ensures: review.status = publishing
+    ensures: PublishingStarted(review)
+    @guidance
+        -- If the published version changed meanwhile the catalogue refuses,
+        -- and the comparison is shown again. An identical library says that
+        -- there is nothing to update.
+}
+
+rule PublishApart {
+    when: PublishApartChosen(visitor, review, name)
+    requires: review.status = comparing
+    requires: trim(name) != "" and (published_version(review) = null or not is_published_name(review, name))
+    ensures: review.choice = publish_apart
+    ensures: review.published_name = name
+    ensures: review.status = publishing
+    ensures: PublishingStarted(review)
+    @guidance
+        -- The workspace library keeps its own name.
+}
+
+rule PublishParts {
+    when: PublishingStarted(review)
     ensures:
         for i in part_indices(review.part_count):
             SharedPart.created(review: review, index: i, status: pending)
-    ensures: NextPartOffered(review, 1)
     @guidance
-        -- The catalogue opens in a new tab and receives the library from the
-        -- page itself (window messaging with an origin check on both sides),
-        -- without a file download. The person sees the catalogue's own
-        -- review and publishes there.
-}
-
-rule OfferNextPart {
-    when: NextPartOffered(review, n)
-    for part in review.parts where index = n and status = pending:
-        ensures: part.status = offered
-        ensures: CatalogueDraftOffered(
-            review.settings,
-            part.title,
-            part_pictograms(review.shared_pictograms, part.index, config.part_max_images, config.part_max_bytes),
-            review.terms_version,
-            previous_public_url(review.settings.library, part.index)
-        )
-    @guidance
-        -- part.title is the library name, or "{name} (parte n de N)" when
-        -- part_count > 1. Each part has its own catalogue entry with the same
-        -- metadata. The previous address of that part, when the library was
-        -- shared before, goes with the draft: the catalogue decides whether
-        -- it becomes a revision of that entry (pictos-uploader manages
-        -- revisions; pictos.net only passes the address).
+        -- Parts are uploaded in order by the dialog itself. The one decision
+        -- applies to all of them. After a failure the dialog says why and a
+        -- retry continues with the first part still pending.
 }
 
 rule CancelSharing {
@@ -249,25 +280,21 @@ rule CancelSharing {
 }
 
 rule RememberPublication {
-    when: CataloguePublicationReported(catalogue, part, public_url)
-    requires: part.status = offered
-    requires: starts_with(public_url, config.catalogue_origin) or starts_with(public_url, config.catalogue_origin_en)
+    when: PartPublished(part, public_url)
+    requires: part.status = pending
     ensures: part.status = published
     ensures: part.public_url = public_url
     ensures:
         if part.is_last:
+            part.review.status = shared
             SharedMarker.created(
                 library: part.review.settings.library,
                 public_urls: published_urls(part.review),
                 shared_at: now
             )
             SharingConfirmed(part.review)
-        else:
-            NextPartOffered(part.review, part.index + 1)
     @guidance
-        -- The catalogue reports the stable URL back to the tab that offered
-        -- the draft. If that tab is gone, nothing is recorded: the library
-        -- is published anyway and can be found in the catalogue.
+        -- A replaced library keeps the address it already had.
 }
 
 ------------------------------------------------------------
@@ -275,7 +302,7 @@ rule RememberPublication {
 ------------------------------------------------------------
 
 invariant NothingLeavesUnready {
-    for review in SharingReviews where status = handed_off:
+    for review in SharingReviews where status in { publishing, shared }:
         review.ready and review.terms_accepted
 }
 
@@ -323,8 +350,21 @@ surface SharingReviewDialog {
     provides:
         PersonalDataReviewConfirmed(visitor, review) when review.status = reviewing
         TrainingTermsAccepted(visitor, review) when review.status = reviewing
-        SendToCatalogueRequested(visitor, review) when review.can_send
-        SharingCancelled(visitor, review) when review.status = reviewing
+        ShareConfirmed(visitor, review) when review.status = reviewing and review.can_send
+        ReplacementChosen(visitor, review) when review.status = comparing
+        PublishApartChosen(visitor, review, name) when review.status = comparing
+        SharingCancelled(visitor, review) when review.status = reviewing or review.status = comparing
+
+    @guarantee StaysInPictos
+        -- Reviewing, comparing, publishing and confirming happen in this
+        -- dialog. No tab or page is opened unless the person asks to visit
+        -- the library. While publishing the dialog shows progress and cannot
+        -- be closed.
+    @guarantee ComparisonBeforeReplacing
+        -- "Ya existe una versión con X pictogramas, actualizada el <fecha>. La
+        -- que vas a compartir tiene Y", with a link, the phrases added and
+        -- gone, and the details that change. Fewer pictograms is pointed
+        -- out, not refused.
 
     @guarantee ExplainsEveryRefusal
         -- Every unmet item says what is missing and how to fix it. The send
@@ -349,15 +389,17 @@ surface SharingConfirmation {
         marker.public_urls
         marker.shared_at
 
-    @guarantee SaysWhereToFindIt
-        -- Confirms the library was shared and says where to find it: the
-        -- catalogue home in the interface language (config.catalogue_origin,
-        -- librerias.pictos.net, in Spanish; config.catalogue_origin_en,
-        -- libraries.pictos.net, in English) and the library's own entry, or
-        -- one entry per part.
-        -- Addresses are shown as text and as links.
+    @guarantee PermanentAddress
+        -- Says that the library was shared, or that the published version was
+        -- updated, and shows its permanent page, one per part, to copy or to
+        -- visit. The address uses the domain of the interface language
+        -- (config.catalogue_origin or config.catalogue_origin_en). The
+        -- catalogue home is not given instead: a new library may not be on
+        -- its first page.
 }
 
+-- Duplicating, importing or opening a library from the catalogue gives a library
+-- without shared addresses.
 surface SharedLibraryCard {
     facing visitor: WorkspaceUser
     context marker: SharedMarker
@@ -372,26 +414,6 @@ surface SharedLibraryCard {
         -- entry; "cambios sin publicar" when changed_since.
 }
 
--- The catalogue tab that received the draft reports where it was published.
-external entity CatalogueTab {
-    origin: String
-}
-
-actor Catalogue {
-    identified_by: CatalogueTab where origin = config.catalogue_origin or origin = config.catalogue_origin_en
-}
-
-surface CatalogueReturn {
-    facing catalogue: Catalogue
-    context part: SharedPart where status = offered
-
-    provides:
-        CataloguePublicationReported(catalogue, part, public_url)
-
-    @guarantee OriginChecked
-        -- Messages from any other origin are ignored.
-}
-
 ------------------------------------------------------------
 -- Open questions
 ------------------------------------------------------------
@@ -399,6 +421,11 @@ surface CatalogueReturn {
 -- Resolved 2026-12-18: pictograms without an image stay in downloads but are not shared.
 -- Resolved 2026-12-18: no minimum length for the usage context; it must not be empty.
 -- Resolved 2026-12-18: re-sharing sends the previous address; the catalogue manages revisions.
+-- Resolved 2026-12-19: the catalogue lets anyone replace a published library and
+--   keeps every replaced version for its administration to restore; no keys.
+-- Resolved 2026-12-19: pictos.net publishes directly and confirms with the
+--   permanent address; the hand-off to a catalogue tab was dropped because it
+--   took people away and did not show their library.
 -- Resolved 2026-12-18: libraries over the catalogue limits are shared in parts of
 --   100 images (and 15 MB), titled "{name} (parte n de N)".
 -- Resolved 2026-12-18: libraries published before the training terms are left as they are.

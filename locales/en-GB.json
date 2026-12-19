@@ -1158,12 +1158,42 @@
     "personalData": "I checked that the phrases and the context of use contain no personal data, such as real names of users.",
     "terms": "I agree that this library may be used to train an open-weights model that generates pictograms (terms {version}).",
     "send": "Share",
-    "sending": "Waiting for {catalogue}… Review and publish in the tab that opened ({done} of {total} parts published).",
-    "unavailable": "{catalogue} cannot receive libraries from PICTOS yet. Meanwhile, you can export the library and upload the file in the catalogue.",
+    "sending": "Sharing the library…",
     "done": {
       "title": "The library was shared with the community.",
-      "where": "You can find it at",
-      "evaluate": "From the catalogue anyone can open it in PICTOS or evaluate it in PICTOS Index."
+      "replaced": "The published version was updated. Its address is the same as before.",
+      "address": "This is its permanent address. You can copy it to share it with other people.",
+      "addresses": "These are its permanent addresses, one per part. You can copy them to share them with other people.",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "visit": "View the library",
+      "evaluate": "From that page anyone can open it in PICTOS or evaluate it in PICTOS Index."
+    },
+    "sendingParts": "Sharing the library: {done} of {total} parts ready…",
+    "errors": {
+      "network": "We could not reach the catalogue. Your library is safe: try again in a moment.",
+      "quota": "Today's limit of shared libraries has been reached. Try again tomorrow.",
+      "rejected": "The catalogue did not accept the library. {detail}",
+      "version-exists": "This library is already published. Close this window and share it again to compare the versions.",
+      "version-changed": "The published version changed while you were reviewing it. Compare again before deciding.",
+      "version-same": "Your library is the same as the published one: there is nothing to update."
+    },
+    "compare": {
+      "title": "This library is already published",
+      "counts": "There is already a version with {published} pictograms, updated on {date}. The one you are about to share has {draft}.",
+      "view": "View the published library",
+      "fewer": "The new version has fewer pictograms than the published one.",
+      "added": "New phrases",
+      "removed": "Phrases no longer present",
+      "changed": "Details that change",
+      "question": "What do you want to do?",
+      "replace": "Replace the published version",
+      "replaceHint": "The address and links stay the same. Use it if you are one of its authors; the administration keeps the previous version.",
+      "apart": "Publish as a different library",
+      "apartHint": "Enter a name that tells them apart, for example adding the place or who it is for. The name in your workspace does not change.",
+      "confirmReplace": "Replace",
+      "namesake": "There is another library with this name, by {author}. Yours will be published separately.",
+      "nameTaken": "You also have a library published under that name. Enter another one."
     }
   }
 }
