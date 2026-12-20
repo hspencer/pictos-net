@@ -56,7 +56,6 @@
   "library": {
     "graphManagement": "Graph Management",
     "sortBy": "Sort by:",
-    "alphabetical": "Alphabetical",
     "completeness": "Completeness",
     "evaluation": "Evaluation",
     "viewMode": "View:",
@@ -75,8 +74,7 @@
     "contentToggleTableros": "Boards",
     "storageIndicator": "Storage: {used} of {total} used",
     "storageIndicatorHigh": "Storage nearly full: {used} of {total}",
-    "noLibraries": "Create your first pictogram library.",
-    "recent": "Recent"
+    "noLibraries": "Create your first pictogram library."
   },
   "home": {
     "graphArchitecture": "Graph Architecture",
@@ -109,8 +107,7 @@
     "libraryItemCount": "{pictograms} pictograms · {sequences} sequences",
     "showHiddenTemplates": "Show {{count}} hidden examples",
     "workspaceSection": "Workspace",
-    "communitySection": "Community libraries",
-    "communitySearchPlaceholder": "Search by name or location…",
+    "examplesSection": "Example libraries",
     "tutorialPdf": "Tutorial (PDF)",
     "clearWorkspace": "Clear workspace",
     "clearWorkspaceTitle": "Clear the workspace?",

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Plus, MoreHorizontal, Globe, Download, Copy, Trash2, Edit,
-  FolderOpen, HardDrive, Upload, FileText, EyeOff, BookOpen,
+  FolderOpen, HardDrive, Upload, FileText, EyeOff, BookOpen, BrushCleaning,
 } from 'lucide-react';
 import { LibraryMeta } from '../types';
 import { useTranslation } from '../hooks/useTranslation';
@@ -20,8 +20,6 @@ interface LibraryMetadata {
 interface LibraryHomeProps {
   libraries: LibraryMeta[];
   templates: LibraryMetadata[];
-  sort: 'recientes' | 'alfabetico';
-  onSortChange: (s: 'recientes' | 'alfabetico') => void;
   storageUsed: number;
   storageQuota: number;
   activeLibraryId?: string;
@@ -343,7 +341,8 @@ function PictosMark({ size = 44 }: { size?: number }) {
 
 // ── HomeActionsCard ────────────────────────────────────────────────────────────
 // First grid cell: the pictos mark plus the home-level library actions
-// (import phrases, import library, back up, clear the workspace). Replaces the separate logo card and
+// (tutorial, import phrases, import library, back up; clearing the workspace is the
+// broom in the corner). Replaces the separate logo card and
 // the old bottom action bar.
 
 function HomeActionsCard({
@@ -366,14 +365,22 @@ function HomeActionsCard({
     { icon: <FileText size={13} />, label: t('home.importPhrases'), onClick: onImportPhrases },
     { icon: <Upload size={13} />, label: t('home.importLibraryFile'), onClick: onImport },
     { icon: <Download size={13} />, label: t('actions.backupLibraries'), onClick: onBackup },
-    ...(onClearWorkspace ? [{ icon: <Trash2 size={13} />, label: t('home.clearWorkspace'), onClick: onClearWorkspace }] : []),
   ];
   return (
     // Compact action list: the card must not outgrow the row and stretch its
     // sibling cards, so the actions stay xs-sized and tightly packed.
-    <div className="bg-violet-950 rounded-xl p-5 flex flex-col gap-3 min-h-[160px] shadow-xl">
+    <div className="relative bg-violet-950 rounded-xl p-5 flex flex-col gap-3 min-h-[160px] shadow-xl">
       <PictosMark size={40} />
       <div className="flex flex-col gap-0.5">
+        <a
+          href={tutorialPdf}
+          target="_blank"
+          rel="noopener"
+          className="flex items-center gap-2 py-0.5 text-xs font-medium text-violet-200 hover:text-white transition-colors text-left"
+        >
+          <span className="shrink-0"><BookOpen size={13} /></span>
+          <span className="truncate">{t('home.tutorialPdf')}</span>
+        </a>
         {actions.map(a => (
           <button
             key={a.label}
@@ -384,16 +391,17 @@ function HomeActionsCard({
             <span className="truncate">{a.label}</span>
           </button>
         ))}
-        <a
-          href={tutorialPdf}
-          target="_blank"
-          rel="noopener"
-          className="flex items-center gap-2 py-0.5 text-xs font-medium text-violet-200 hover:text-white transition-colors text-left"
-        >
-          <span className="shrink-0"><BookOpen size={13} /></span>
-          <span className="truncate">{t('home.tutorialPdf')}</span>
-        </a>
       </div>
+      {onClearWorkspace && (
+        <button
+          onClick={onClearWorkspace}
+          title={t('home.clearWorkspace')}
+          aria-label={t('home.clearWorkspace')}
+          className="absolute bottom-2 right-2 p-2 rounded-lg text-violet-300 hover:text-white hover:bg-violet-900 transition-colors"
+        >
+          <BrushCleaning size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
@@ -420,8 +428,6 @@ function CreateLibraryCard({ onCreate }: { onCreate: () => void }) {
 export function LibraryHome({
   libraries,
   templates,
-  sort,
-  onSortChange,
   storageUsed,
   storageQuota,
   activeLibraryId,
@@ -454,31 +460,13 @@ export function LibraryHome({
 
   const activeCount = libraries.find(l => l.id === activeLibraryId)?.pictogramCount ?? 0;
 
-  const sortedLibraries = sort === 'alfabetico'
-    ? [...libraries].sort((a, b) => a.name.localeCompare(b.name))
-    : [...libraries].sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
+  // Most recently changed first.
+  const sortedLibraries = [...libraries].sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
 
   const isStorageHigh = storageQuota > 0 && storageUsed / storageQuota > 0.8;
 
-  // Community sort is independent of the workspace sort: each section header
-  // carries its own control. 'recientes' keeps the stock (curation) order.
-  const [templateSort, setTemplateSort] = useState<'recientes' | 'alfabetico'>('recientes');
-  const [templateSearch, setTemplateSearch] = useState('');
-  const sortedTemplates = (() => {
-    // Only the examples in the UI language (es-419 ↔ es, en-GB ↔ en).
-    const inUiLang = templates.filter(tm => (tm.language || '').split('-')[0] === lang.split('-')[0]);
-    const base = templateSort === 'alfabetico'
-      ? [...inUiLang].sort((a, b) => a.name.localeCompare(b.name))
-      : inUiLang;
-    if (!templateSearch.trim()) return base;
-    const q = templateSearch.toLowerCase();
-    return base.filter(t =>
-      (t.name ?? '').toLowerCase().includes(q) ||
-      (t.location ?? '').toLowerCase().includes(q) ||
-      (t.language ?? '').toLowerCase().includes(q) ||
-      (t.credits ?? '').toLowerCase().includes(q)
-    );
-  })();
+  // Only the examples in the UI language (es-419 ↔ es, en-GB ↔ en), in curation order.
+  const visibleTemplates = templates.filter(tm => (tm.language || '').split('-')[0] === lang.split('-')[0]);
 
   return (
     <>
@@ -514,28 +502,12 @@ export function LibraryHome({
     <div id="library-home" className="py-12 space-y-10 animate-in fade-in zoom-in-95 duration-700">
 
       {/* ── Own zone: pictos actions + create + the user's libraries.
-             Opening a community template always forks an own copy here, so the
+             Opening an example always forks an own copy here, so the
              'current' library always lives in this section. ── */}
       <section aria-labelledby="workspace-title">
-        <div id="library-home-toolbar" className="flex items-center justify-between mb-5">
-          <h2 id="workspace-title" className="text-xs font-semibold uppercase tracking-wider text-slate-900">
-            {t('home.workspaceSection')}
-          </h2>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => onSortChange('recientes')}
-              className={`text-xs uppercase tracking-wider transition-colors ${sort === 'recientes' ? 'text-slate-900 font-semibold' : 'text-slate-400 hover:text-slate-600'}`}
-            >
-              {t('library.recent')}
-            </button>
-            <button
-              onClick={() => onSortChange('alfabetico')}
-              className={`text-xs uppercase tracking-wider transition-colors ${sort === 'alfabetico' ? 'text-slate-900 font-semibold' : 'text-slate-400 hover:text-slate-600'}`}
-            >
-              {t('library.alphabetical')}
-            </button>
-          </div>
-        </div>
+        <h2 id="workspace-title" className="mb-5 text-xs font-semibold uppercase tracking-wider text-slate-900">
+          {t('home.workspaceSection')}
+        </h2>
         <div id="library-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           <HomeActionsCard
             onImport={onImport}
@@ -559,46 +531,23 @@ export function LibraryHome({
         </div>
       </section>
 
-      {/* ── Community zone: the stock templates shipped with the app ── */}
-      <section aria-labelledby="community-title">
-        <div className="flex items-center gap-4 mb-5">
-          <h2 id="community-title" className="text-xs font-semibold uppercase tracking-wider text-slate-900 shrink-0">
-            {t('home.communitySection')}
+      {/* ── Examples: the stock templates shipped with the app ── */}
+      <section aria-labelledby="examples-title">
+        <div className="flex items-center justify-between gap-4 mb-5">
+          <h2 id="examples-title" className="text-xs font-semibold uppercase tracking-wider text-slate-900">
+            {t('home.examplesSection')}
           </h2>
-          <div className="flex-1 flex justify-center">
-            <input
-              type="search"
-              value={templateSearch}
-              onChange={e => setTemplateSearch(e.target.value)}
-              placeholder={t('home.communitySearchPlaceholder')}
-              className="w-full max-w-xs text-xs border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
-            />
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            {hiddenTemplateCount > 0 && (
-              <button
-                onClick={onRestoreTemplates}
-                className="text-xs text-slate-400 hover:text-violet-700 transition-colors"
-              >
-                {t('home.showHiddenTemplates', { count: hiddenTemplateCount })}
-              </button>
-            )}
+          {hiddenTemplateCount > 0 && (
             <button
-              onClick={() => setTemplateSort('recientes')}
-              className={`text-xs uppercase tracking-wider transition-colors ${templateSort === 'recientes' ? 'text-slate-900 font-semibold' : 'text-slate-400 hover:text-slate-600'}`}
+              onClick={onRestoreTemplates}
+              className="text-xs text-slate-400 hover:text-violet-700 transition-colors"
             >
-              {t('library.recent')}
+              {t('home.showHiddenTemplates', { count: hiddenTemplateCount })}
             </button>
-            <button
-              onClick={() => setTemplateSort('alfabetico')}
-              className={`text-xs uppercase tracking-wider transition-colors ${templateSort === 'alfabetico' ? 'text-slate-900 font-semibold' : 'text-slate-400 hover:text-slate-600'}`}
-            >
-              {t('library.alphabetical')}
-            </button>
-          </div>
+          )}
         </div>
-        <div id="community-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {sortedTemplates.map(tmpl => (
+        <div id="examples-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {visibleTemplates.map(tmpl => (
             <TemplateCard
               key={tmpl.filename}
               tmpl={tmpl}

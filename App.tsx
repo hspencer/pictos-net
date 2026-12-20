@@ -889,7 +889,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
   const [sequenceViewMode, setSequenceViewMode] = useState<'list' | 'grid'>('list');
   const pendingStepRowsRef = useRef<Map<string, { sequenceId: string; stepId: string }>>(new Map());
   const savedActiveLibraryIdRef = useRef<string | null>(null);
-  const [librarySort, setLibrarySort] = useState<'recientes' | 'alfabetico'>('recientes');
 
   // When the inline list/grid switcher scrolls under the sticky header, a
   // fixed copy appears at the left edge so the view toggle stays reachable.
@@ -3626,8 +3625,6 @@ const App: React.FC<AppProps> = ({ authUser }) => {
           <LibraryHome
             libraries={libraryIndex}
             templates={availableLibraries.filter(l => !hiddenTemplates.includes(l.filename))}
-            sort={librarySort}
-            onSortChange={setLibrarySort}
             storageUsed={storageInfo?.usage ?? 0}
             storageQuota={storageInfo?.quota ?? 0}
             activeLibraryId={activeLibraryId ?? undefined}

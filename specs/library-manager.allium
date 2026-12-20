@@ -108,15 +108,6 @@ contract LibraryStorageBoundary {
 }
 
 ------------------------------------------------------------
--- Enumerations
-------------------------------------------------------------
-
-enum LibrarySort {
-    recientes       -- modified_at descending (default)
-    | alfabetico    -- name ascending, case-insensitive
-}
-
-------------------------------------------------------------
 -- Entities and Variants
 ------------------------------------------------------------
 
@@ -136,9 +127,6 @@ entity Library {
 
 -- The application home screen, shown while no library is active.
 entity LibraryHome {
-    sort: LibrarySort               -- persisted; survives a reload (see open question)
-    template_sort: LibrarySort      -- independent sort of the examples; recientes = curation order
-    template_search: String         -- filters examples by name, location, language, credits
     hidden_templates: Set<String>   -- template filenames hidden on this device
     ui_language: String
     storage_used: Integer           -- bytes consumed by all libraries
@@ -184,16 +172,6 @@ config {
 ------------------------------------------------------------
 -- Rules
 ------------------------------------------------------------
-
--- === Home screen ===
-
-rule SortLibraries {
-    when: LibrarySortChanged(home, sort)
-    ensures: home.sort = sort
-
-    @guidance
-        -- Libraries are listed in the chosen order; the default is recientes.
-}
 
 -- === Opening and leaving a Library ===
 
@@ -497,7 +475,7 @@ rule LoadCommunityTemplate {
     @guidance
         -- Templates are the example libraries in /public/libraries/ (es/ and
         -- en/ folders, one kebab-case slug each; MediaFranca, CC0),
-        -- listed by index.json in a separate "De la comunidad" section. Only
+        -- listed by index.json in a separate "Librerías de ejemplo" section. Only
         -- examples in the UI language are shown. They are not pre-created
         -- libraries; each load creates a new, fully mutable library named
         -- after the template (TemplatesAreNeverMutated), with its config
@@ -545,7 +523,6 @@ surface LibraryHomeScreen {
     context home: LibraryHome
 
     exposes:
-        home.sort
         home.storage_used
         home.storage_estimated
         home.backup_enabled
@@ -558,7 +535,6 @@ surface LibraryHomeScreen {
             library.modified_at
 
     provides:
-        LibrarySortChanged(home, sort)
         OpenLibraryRequested(visitor, library)
         ActiveLibraryCardActivated(visitor)
         CreateLibraryConfirmed(visitor, name)
@@ -579,14 +555,17 @@ surface LibraryHomeScreen {
         -- No hard limit blocks library creation.
 
     @guidance
-        -- Workspace section with its own sort control, then an actions card
-        -- (Importar frases, Importar archivo de librería, Respaldar
-        -- librerías, tutorial PDF in the UI language), the "Crear nueva
+        -- Workspace section, most recently changed library first: an actions card
+        -- (tutorial PDF in the UI language first, Importar frases, Importar
+        -- archivo de librería, Respaldar librerías; "Limpiar área de
+        -- trabajo" is not in that list but a broom icon in the bottom right
+        -- corner, present only with one or more libraries), the "Crear nueva
         -- librería" card, and one card per library: previews strip, name,
         -- language badge, active marker, "N pictogramas · M secuencias",
         -- relative date and the "..." menu (Abrir, Duplicar, Descargar,
-        -- Renombrar, Eliminar in red). Then the "De la comunidad" section
-        -- with search, its own sort and a "show hidden" link. Bottom bar:
+        -- Renombrar, Eliminar in red). Then the "Librerías de
+        -- ejemplo" section in curation order, with a "show hidden" link. There
+        -- is no search and no sort control. Bottom bar:
         -- storage indicator, "Almacenamiento: X de Y usados", amber above
         -- storage_warning_ratio of the estimate, hidden when the browser
         -- gives no estimate; not a progress bar.
@@ -618,14 +597,12 @@ surface LibraryMenuTransfer {
 -- Resolved: creating a new library prompts for a name before persisting
 -- Resolved: duplicate name pattern: "{original} (copia)"
 -- Resolved: rename via the home screen card and the library settings panel
--- Resolved: sort control LibrarySort { recientes | alfabetico }, default recientes, persisted
+-- Resolved: the home screen has no search and no sort control (2026-12-19)
 -- Resolved: home-screen import creates a new library and opens it; the
 --   in-library graph dump import replaces the open library's contents
 -- Resolved: first launch shows the home screen; a reload reopens the last active library
 -- Resolved: the rename-from-settings path is the space name in the library
 --   configuration panel ("Configurar librería")
-
-open question "Home sort persistence: the spec says the workspace sort survives a reload, but the implementation keeps it in memory only. Persist it, or drop the requirement?"
 
 open question "Opening another library shows a warning that the current work will be overwritten, but nothing is overwritten. Remove the confirmation, or give it accurate copy?"
 

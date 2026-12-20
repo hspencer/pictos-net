@@ -25,7 +25,6 @@ export type TranslationKey =
   | 'search.createNew'
   | 'library.graphManagement'
   | 'library.sortBy'
-  | 'library.alphabetical'
   | 'library.completeness'
   | 'home.graphArchitecture'
   | 'home.description'

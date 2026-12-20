@@ -56,7 +56,6 @@
   "library": {
     "graphManagement": "Gestión de Grafo",
     "sortBy": "Ordenar por:",
-    "alphabetical": "Alfabético",
     "completeness": "Completitud",
     "evaluation": "Evaluación",
     "viewMode": "Vista:",
@@ -75,8 +74,7 @@
     "contentToggleTableros": "Tableros",
     "storageIndicator": "Almacenamiento: {used} de {total} usados",
     "storageIndicatorHigh": "Almacenamiento casi lleno: {used} de {total}",
-    "noLibraries": "Crea tu primera librería de pictogramas.",
-    "recent": "Recientes"
+    "noLibraries": "Crea tu primera librería de pictogramas."
   },
   "home": {
     "graphArchitecture": "Arquitectura de Grafo",
@@ -109,8 +107,7 @@
     "libraryItemCount": "{pictograms} pictogramas · {sequences} secuencias",
     "showHiddenTemplates": "Mostrar {{count}} ejemplos ocultos",
     "workspaceSection": "Área de trabajo",
-    "communitySection": "Librerías de la comunidad",
-    "communitySearchPlaceholder": "Buscar por nombre o lugar…",
+    "examplesSection": "Librerías de ejemplo",
     "tutorialPdf": "Tutorial (PDF)",
     "clearWorkspace": "Limpiar área de trabajo",
     "clearWorkspaceTitle": "¿Limpiar el área de trabajo?",
