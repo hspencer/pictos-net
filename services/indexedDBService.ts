@@ -255,10 +255,10 @@ export const clearAllRows = async (): Promise<void> => {
 // ─── Bitmaps ─────────────────────────────────────────────────────────────────
 
 /**
- * Compress a PNG data-URL to JPEG for storage.
- * Skips if the bitmap is already JPEG.
+ * Compress a PNG data-URL to JPEG on white, for storage (0.75) and for the
+ * community catalogue (0.9). Skips if the bitmap is already JPEG.
  */
-const compressForStorage = (dataUrl: string, quality = 0.75): Promise<string> => {
+export const compressForStorage = (dataUrl: string, quality = 0.75): Promise<string> => {
   if (dataUrl.startsWith('data:image/jpeg')) return Promise.resolve(dataUrl);
   return new Promise((resolve) => {
     const img = new Image();
