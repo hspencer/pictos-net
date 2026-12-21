@@ -1139,7 +1139,7 @@
       "imagesMissing": "No pictogram has an image yet.",
       "imagesDetail": "{shared} of {total} will be shared. Those without an image stay in your library and downloads, but are not shared."
     },
-    "parts": "The library exceeds the catalogue limit, so it will be published in {count} parts of up to {max} pictograms.",
+    "parts": "The library exceeds the catalogue limit, so it will be published in {count} parts (up to {max} pictograms per file, depending on the weight of their images).",
     "partName": "{name} (part {n} of {total})",
     "licence": {
       "copyright": {

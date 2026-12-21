@@ -1139,7 +1139,7 @@
       "imagesMissing": "Ningún pictograma tiene imagen todavía.",
       "imagesDetail": "Se compartirán {shared} de {total}. Los que no tienen imagen siguen en tu librería y en las descargas, pero no se comparten."
     },
-    "parts": "La librería supera el límite del catálogo, así que se publicará en {count} partes de hasta {max} pictogramas.",
+    "parts": "La librería supera el límite del catálogo (hasta {max} pictogramas por archivo, según el peso de sus imágenes), así que se publicará en {count} partes.",
     "partName": "{name} (parte {n} de {total})",
     "licence": {
       "copyright": {

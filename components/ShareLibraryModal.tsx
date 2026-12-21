@@ -1,10 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Check, AlertTriangle, Copy, ExternalLink, Users, Loader2 } from 'lucide-react';
 import type { GlobalConfig, RowData } from '../types';
 import { useTranslation } from '../hooks/useTranslation';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD } from './ui/classes';
-import { CATALOGUE_EN, CATALOGUE_ES, CatalogueError, PART_MAX_IMAGES, TRAINING_TERMS_VERSION, compareWithPublished, findPublished, libraryPage, publishPart, publishedId, shareableRows, splitParts, type VersionLookup } from '../services/catalogueService';
+import { CATALOGUE_EN, CATALOGUE_ES, CatalogueError, PART_MAX_IMAGES, TRAINING_TERMS_VERSION, compareWithPublished, findPublished, libraryPage, partMaxBytes, publishPart, publishedId, shareableRows, splitParts, type VersionLookup } from '../services/catalogueService';
 import { translations } from '../locales';
 
 /**
@@ -57,7 +57,9 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
 
   const catalogue = lang.startsWith('en') ? CATALOGUE_EN : CATALOGUE_ES;
   const shared = useMemo(() => shareableRows(rows), [rows]);
-  const parts = useMemo(() => splitParts(shared), [shared]);
+  const [maxBytes, setMaxBytes] = useState<number>();
+  useEffect(() => { partMaxBytes().then(setMaxBytes); }, []);
+  const parts = useMemo(() => splitParts(shared, maxBytes), [shared, maxBytes]);
   const licenceOk = SHAREABLE_LICENCES.includes(config.license);
   const licenceKind = config.license === 'copyright' ? 'copyright' : config.license?.startsWith('cc-by-nc') ? 'nc' : null;
 
@@ -72,7 +74,7 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
     { key: 'images', ok: shared.length > 0, detail: t('communityShare.items.imagesDetail', { shared: shared.length, total: rows.length }) },
   ];
   const ready = items.every(i => i.ok);
-  const canSend = ready && personalDataChecked && termsAccepted;
+  const canSend = ready && personalDataChecked && termsAccepted && maxBytes !== undefined; // parts follow the catalogue limit
 
   const partName = (base: string, index: number) => parts.length > 1 ? t('communityShare.partName', { name: base, n: index + 1, total: parts.length }) : base;
   const errorText = (e: unknown) => {

@@ -12,9 +12,10 @@ const API = 'https://librerias.pictos.net';
 export const CATALOGUE_ES = API;
 export const CATALOGUE_EN = 'https://libraries.pictos.net';
 export const TRAINING_TERMS_VERSION = 'v1';
-export const PART_MAX_IMAGES = 100;
-// The catalogue accepts 15 MB per file; the margin holds the settings and the JSON wrapper.
-const PART_MAX_BYTES = 14_900_000;
+export const PART_MAX_IMAGES = 50; // the daily generation quota per person
+// The catalogue decides the bytes per file (/api/config); the margin holds the settings and the JSON wrapper.
+const PART_MARGIN_BYTES = 100_000;
+const PART_MAX_BYTES = 15_000_000 - PART_MARGIN_BYTES; // until the catalogue answers
 
 export interface PublishedVersion {
   id: string; name: string; author: string; license: string; language: string; context: string;
@@ -61,6 +62,9 @@ export function splitParts(rows: RowData[], maxBytes = PART_MAX_BYTES): RowData[
   }
   return parts;
 }
+
+/** Bytes one published file may hold, as the catalogue says now. */
+export const partMaxBytes = () => call<{ maxBytes: number }>('/api/config').then(c => c.maxBytes - PART_MARGIN_BYTES, () => PART_MAX_BYTES);
 
 export const findPublished = (config: GlobalConfig, name: string, previousId?: string) => call<VersionLookup>('/api/versions?' + new URLSearchParams({
   name, author: config.credits ?? '', lang: config.lang ?? '', ...(previousId ? { previous: previousId } : {}),

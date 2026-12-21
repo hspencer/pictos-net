@@ -6,7 +6,7 @@ const row = (i: number, extra = {}) => ({ id: `r${i}`, UTTERANCE: `Frase ${i}`, 
 
 test('parts keep the order and respect the image and byte limits', () => {
   const rows = Array.from({ length: 250 }, (_, i) => row(i));
-  assert.deepEqual(splitParts(rows).map(p => p.length), [100, 100, 50]);
+  assert.deepEqual(splitParts(rows).map(p => p.length), [50, 50, 50, 50, 50]);
   assert.deepEqual(splitParts(rows).flat(), rows);
   assert.deepEqual(splitParts([row(1), row(2), row(3)], 10).map(p => p.length), [1, 1, 1]);
 });
