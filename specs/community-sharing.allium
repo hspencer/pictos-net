@@ -151,9 +151,9 @@ config {
     placeholder_credits: String = "Ej: Herbert Spencer — e[ad] PUCV / Núcleo de Accesibilidad e Inclusión"
     copy_suffix: String = " (copia)"
     imported_suffix: String = " (importada)"
-    -- A larger library is shared in parts. Images: the daily generation quota.
-    -- Bytes: the catalogue's /api/config (60 MB, about 55 PNG pictograms).
-    part_max_images: Integer = 50
+    -- A larger library is shared in parts. Both limits come from the catalogue's
+    -- /api/config; bitmaps travel as JPEG 0.9 (~75 KB per pictogram).
+    part_max_images: Integer = 500
     part_max_bytes: Integer = 60_000_000
     catalogue_origin: String = "https://librerias.pictos.net"
     catalogue_origin_en: String = "https://libraries.pictos.net"
@@ -432,4 +432,6 @@ surface SharedLibraryCard {
 -- Resolved 2026-12-21: parts hold 50 images, the daily quota. The 15 MB catalogue
 --   limit cut a 61-pictogram library into four parts (PNG bitmaps ~1 MB each);
 --   the catalogue now takes 60 MB and pictos.net reads the limit from /api/config.
+-- Resolved 2026-12-21 (later): with JPEG bitmaps a pictogram weighs ~75 KB, so the
+--   catalogue takes 500 per file and pictos.net reads that count from /api/config too.
 -- Resolved 2026-12-18: libraries published before the training terms are left as they are.

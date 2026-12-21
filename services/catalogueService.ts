@@ -12,10 +12,10 @@ const API = 'https://librerias.pictos.net';
 export const CATALOGUE_ES = API;
 export const CATALOGUE_EN = 'https://libraries.pictos.net';
 export const TRAINING_TERMS_VERSION = 'v1';
-export const PART_MAX_IMAGES = 50; // the daily generation quota per person
-// The catalogue decides the bytes per file (/api/config); the margin holds the settings and the JSON wrapper.
+// The catalogue decides pictograms and bytes per file (/api/config); the margin holds the settings and the JSON wrapper.
+export interface PartLimits { maxImages: number; maxBytes: number }
 const PART_MARGIN_BYTES = 100_000;
-const PART_MAX_BYTES = 15_000_000 - PART_MARGIN_BYTES; // until the catalogue answers
+const FALLBACK_LIMITS: PartLimits = { maxImages: 100, maxBytes: 15_000_000 - PART_MARGIN_BYTES }; // if the catalogue does not answer
 
 export interface PublishedVersion {
   id: string; name: string; author: string; license: string; language: string; context: string;
@@ -51,20 +51,20 @@ export const shareableRows = (rows: RowData[]): RowData[] => rows.filter(isShare
   ...r, bitmap: validBitmap(r), rawSvg: validRawSvg(r), structuredSvg: validStructuredSvg(r),
 }));
 
-export function splitParts(rows: RowData[], maxBytes = PART_MAX_BYTES): RowData[][] {
+export function splitParts(rows: RowData[], { maxImages, maxBytes }: PartLimits = FALLBACK_LIMITS): RowData[][] {
   const parts: RowData[][] = [];
   let bytes = 0;
   for (const row of rows) {
     const size = new Blob([JSON.stringify(row)]).size + 1;
     const current = parts[parts.length - 1];
-    if (!current || current.length >= PART_MAX_IMAGES || bytes + size > maxBytes) { parts.push([row]); bytes = size; }
+    if (!current || current.length >= maxImages || bytes + size > maxBytes) { parts.push([row]); bytes = size; }
     else { current.push(row); bytes += size; }
   }
   return parts;
 }
 
-/** Bytes one published file may hold, as the catalogue says now. */
-export const partMaxBytes = () => call<{ maxBytes: number }>('/api/config').then(c => c.maxBytes - PART_MARGIN_BYTES, () => PART_MAX_BYTES);
+/** Pictograms and bytes one published file may hold, as the catalogue says now. */
+export const partLimits = (): Promise<PartLimits> => call<PartLimits>('/api/config').then(c => ({ maxImages: c.maxImages, maxBytes: c.maxBytes - PART_MARGIN_BYTES }), () => FALLBACK_LIMITS);
 
 export const findPublished = (config: GlobalConfig, name: string, previousId?: string) => call<VersionLookup>('/api/versions?' + new URLSearchParams({
   name, author: config.credits ?? '', lang: config.lang ?? '', ...(previousId ? { previous: previousId } : {}),

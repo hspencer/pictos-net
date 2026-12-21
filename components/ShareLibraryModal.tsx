@@ -5,7 +5,7 @@ import { useTranslation } from '../hooks/useTranslation';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD } from './ui/classes';
 import { compressForStorage } from '../services/indexedDBService';
-import { CATALOGUE_EN, CATALOGUE_ES, CatalogueError, PART_MAX_IMAGES, TRAINING_TERMS_VERSION, compareWithPublished, findPublished, libraryPage, partMaxBytes, publishPart, publishedId, shareableRows, splitParts, type VersionLookup } from '../services/catalogueService';
+import { CATALOGUE_EN, CATALOGUE_ES, CatalogueError, TRAINING_TERMS_VERSION, compareWithPublished, findPublished, libraryPage, partLimits, publishPart, publishedId, shareableRows, splitParts, type PartLimits, type VersionLookup } from '../services/catalogueService';
 import { translations } from '../locales';
 
 /**
@@ -58,8 +58,8 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
 
   const catalogue = lang.startsWith('en') ? CATALOGUE_EN : CATALOGUE_ES;
   const shared = useMemo(() => shareableRows(rows), [rows]);
-  const [maxBytes, setMaxBytes] = useState<number>();
-  useEffect(() => { partMaxBytes().then(setMaxBytes); }, []);
+  const [limits, setLimits] = useState<PartLimits>();
+  useEffect(() => { partLimits().then(setLimits); }, []);
   // The catalogue gets JPEG bitmaps: a PNG weighs ~5 times more and the SVG is what trains the model.
   const [sendable, setSendable] = useState<RowData[]>();
   useEffect(() => {
@@ -68,7 +68,7 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
     Promise.all(shared.map(async r => r.bitmap ? { ...r, bitmap: await compressForStorage(r.bitmap, 0.9) } : r)).then(rows => { if (live) setSendable(rows); });
     return () => { live = false; };
   }, [shared]);
-  const parts = useMemo(() => splitParts(sendable ?? shared, maxBytes), [sendable, shared, maxBytes]);
+  const parts = useMemo(() => splitParts(sendable ?? shared, limits), [sendable, shared, limits]);
   const licenceOk = SHAREABLE_LICENCES.includes(config.license);
   const licenceKind = config.license === 'copyright' ? 'copyright' : config.license?.startsWith('cc-by-nc') ? 'nc' : null;
 
@@ -83,7 +83,7 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
     { key: 'images', ok: shared.length > 0, detail: t('communityShare.items.imagesDetail', { shared: shared.length, total: rows.length }) },
   ];
   const ready = items.every(i => i.ok);
-  const canSend = ready && personalDataChecked && termsAccepted && maxBytes !== undefined && !!sendable; // parts follow the catalogue limit and carry JPEG bitmaps
+  const canSend = ready && personalDataChecked && termsAccepted && !!limits && !!sendable; // parts follow the catalogue limit and carry JPEG bitmaps
 
   const partName = (base: string, index: number) => parts.length > 1 ? t('communityShare.partName', { name: base, n: index + 1, total: parts.length }) : base;
   const errorText = (e: unknown) => {
@@ -267,7 +267,7 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
                     </li>
                   ))}
                 </ul>
-                {parts.length > 1 && <p className="mt-2 text-xs text-slate-600">{t('communityShare.parts', { count: parts.length, max: PART_MAX_IMAGES })}</p>}
+                {parts.length > 1 && <p className="mt-2 text-xs text-slate-600">{t('communityShare.parts', { count: parts.length, max: limits?.maxImages })}</p>}
               </section>
 
               {licenceKind && (
