@@ -1158,7 +1158,8 @@
       "private": "If you need to keep the commercial restriction, you can export the library and share the file yourself."
     },
     "personalData": "I checked that the phrases and the context of use contain no personal data, such as real names of users.",
-    "terms": "I agree that this library may be used to train an open-weights model that generates pictograms (terms {version}).",
+    "terms": "I agree that this library may be used to train an open-weights model that generates pictograms, and that the model and its training data credit everyone who contributed their libraries (terms {version}).",
+    "termsLink": "Read the terms {version}",
     "send": "Share",
     "sending": "Sharing the library…",
     "done": {

@@ -1158,7 +1158,8 @@
       "private": "Si necesitas mantener la restricción comercial, puedes exportar la librería y compartir el archivo por tu cuenta."
     },
     "personalData": "Revisé que las frases y el contexto de uso no contengan datos personales, como nombres reales de personas usuarias.",
-    "terms": "Acepto que esta librería se use para entrenar un modelo de pesos abiertos que genere pictogramas (términos {version}).",
+    "terms": "Acepto que esta librería se use para entrenar un modelo de pesos abiertos que genere pictogramas, y que el modelo y sus datos de entrenamiento den crédito a todas las personas que aportaron sus librerías (términos {version}).",
+    "termsLink": "Leer los términos {version}",
     "send": "Compartir",
     "sending": "Compartiendo la librería…",
     "done": {

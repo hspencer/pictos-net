@@ -292,7 +292,10 @@ const ShareLibraryModal: React.FC<Props> = ({ config, rows, previousUrls, onClos
                 </label>
                 <label className="flex items-start gap-2 cursor-pointer">
                   <input type="checkbox" className="mt-1" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)} />
-                  <span>{t('communityShare.terms', { version: TRAINING_TERMS_VERSION })}</span>
+                  <span>
+                    {t('communityShare.terms', { version: TRAINING_TERMS_VERSION })}{' '}
+                    <a href={`${catalogue}/${lang.startsWith('en') ? 'terms' : 'terminos'}/${TRAINING_TERMS_VERSION}/`} target="_blank" rel="noopener noreferrer" className="underline">{t('communityShare.termsLink', { version: TRAINING_TERMS_VERSION })}</a>
+                  </span>
                 </label>
               </section>
 
